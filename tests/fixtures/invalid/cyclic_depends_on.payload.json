@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-cyclic-dag",
+  "round": 1,
+  "stage": "plan",
+  "title": "Cyclic Plan DAG",
+  "summary": "task-1 depends on task-2 and task-2 depends on task-1.",
+  "body": {
+    "waves": [
+      {
+        "id": "wave-1",
+        "title": "Wave 1",
+        "parallel": false,
+        "tasks": [
+          {
+            "id": "task-1",
+            "title": "Task 1",
+            "depends_on": [
+              "task-2"
+            ],
+            "files": [
+              "a.py"
+            ],
+            "verification_gate": "pytest",
+            "estimate": "S",
+            "details": "Cycle A"
+          },
+          {
+            "id": "task-2",
+            "title": "Task 2",
+            "depends_on": [
+              "task-1"
+            ],
+            "files": [
+              "b.py"
+            ],
+            "verification_gate": "pytest",
+            "estimate": "S",
+            "details": "Cycle B"
+          }
+        ]
+      }
+    ]
+  }
+}

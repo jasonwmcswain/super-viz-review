@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-auth-refactor",
+  "round": 2,
+  "stage": "architecture",
+  "title": "JWT Short-Lived Token Migration",
+  "summary": "Replace sticky Redis sessions with stateless short-lived JWTs + SQLite refresh rotation.",
+  "git_context": {
+    "branch": "feat/jwt-migration",
+    "base_sha": "a1b2c3d"
+  },
+  "resolutions": [
+    {
+      "prior_block_id": "dg-token-strategy",
+      "action": "accepted",
+      "note": "Adopted Short-Lived JWT + SQLite Refresh Table per round 1 selection."
+    }
+  ],
+  "body": {
+    "diagrams": [
+      {
+        "id": "diag-auth-flow",
+        "title": "Baseline vs. Proposed Auth Flow",
+        "format": "mermaid",
+        "source": "flowchart LR\n  Client --> API\n  API --> SQLite[(SQLite WAL)]",
+        "fallback_summary": "Client -> API (JWT verify in-process) -> SQLite WAL (refresh rotation only)"
+      }
+    ],
+    "components": [
+      {
+        "id": "comp-session-store",
+        "name": "Session Store",
+        "change_type": "modified",
+        "baseline": "Redis cluster storing opaque session blobs on every request.",
+        "delta": "In-process Ed25519 JWT verification; SQLite WAL stores only refresh token hashes.",
+        "files": [
+          {
+            "path": "core/auth/tokens.py",
+            "change": "added"
+          },
+          {
+            "path": "core/auth/redis_store.py",
+            "change": "removed"
+          }
+        ],
+        "risks": [
+          "Clock skew greater than 30s between nodes requires leeway setting"
+        ]
+      }
+    ],
+    "invariants": [
+      {
+        "id": "inv-api-headers",
+        "description": "Existing Authorization: Bearer header contract remains unchanged for all clients."
+      }
+    ]
+  }
+}

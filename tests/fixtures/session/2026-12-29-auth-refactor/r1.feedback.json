@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-auth-refactor",
+  "round": 1,
+  "decision": "revise",
+  "submitted_at": "2026-12-29T07:45:12Z",
+  "selections": {},
+  "question_answers": {},
+  "annotations": [
+    {
+      "block_id": "comp-session-store",
+      "status": "revise",
+      "comment": "Reuse the existing SQLite WAL pool instead of opening a dedicated connection."
+    },
+    {
+      "block_id": "inv-api-headers",
+      "status": "approve",
+      "comment": ""
+    }
+  ],
+  "global_comment": "Solid overall, just reuse the existing SQLite pool."
+}

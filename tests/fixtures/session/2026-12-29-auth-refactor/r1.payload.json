@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-auth-refactor",
+  "round": 1,
+  "stage": "architecture",
+  "title": "JWT Token Migration (Draft 1)",
+  "summary": "Initial architecture proposal for replacing Redis sessions with JWT + SQLite.",
+  "git_context": {
+    "branch": "feat/jwt-migration",
+    "base_sha": "a1b2c3d"
+  },
+  "body": {
+    "diagrams": [
+      {
+        "id": "diag-auth-flow",
+        "title": "Auth Request Flow",
+        "format": "mermaid",
+        "source": "flowchart LR\n  Client --> API\n  API --> NewSQLite[(Dedicated Auth SQLite)]",
+        "fallback_summary": "Client -> API -> Dedicated Auth SQLite DB"
+      }
+    ],
+    "components": [
+      {
+        "id": "comp-session-store",
+        "name": "Session Store",
+        "change_type": "modified",
+        "baseline": "Redis cluster storing opaque session blobs on every request.",
+        "delta": "Open a separate SQLite connection for refresh tokens.",
+        "files": [
+          {
+            "path": "core/auth/tokens.py",
+            "change": "added"
+          },
+          {
+            "path": "core/auth/redis_store.py",
+            "change": "removed"
+          }
+        ],
+        "risks": [
+          "Extra file descriptor per worker"
+        ]
+      },
+      {
+        "id": "comp-legacy-cleanup",
+        "name": "Legacy Cookie Shim",
+        "change_type": "removed",
+        "baseline": "Fallback cookie decoder for v0 clients.",
+        "delta": "Remove deprecated v0 cookie support.",
+        "files": [
+          {
+            "path": "core/auth/legacy_cookie.py",
+            "change": "removed"
+          }
+        ],
+        "risks": []
+      }
+    ],
+    "invariants": [
+      {
+        "id": "inv-api-headers",
+        "description": "Existing Authorization: Bearer header contract remains unchanged."
+      }
+    ]
+  }
+}

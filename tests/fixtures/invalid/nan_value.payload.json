@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-nan-val",
+  "round": NaN,
+  "stage": "architecture",
+  "title": "NaN Value",
+  "summary": "Non-standard JSON NaN token.",
+  "body": {
+    "components": []
+  }
+}

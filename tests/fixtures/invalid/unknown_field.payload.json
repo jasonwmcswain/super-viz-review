@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-unknown-field",
+  "round": 1,
+  "stage": "architecture",
+  "title": "Unknown Field Fixture",
+  "summary": "Contains an unknown top-level key.",
+  "unexpected_extra": true,
+  "body": {
+    "components": [
+      {
+        "id": "comp-one",
+        "name": "Comp One",
+        "change_type": "added",
+        "baseline": "",
+        "delta": "New",
+        "files": []
+      }
+    ]
+  }
+}

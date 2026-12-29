@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-auth-refactor",
+  "round": 2,
+  "stage": "architecture",
+  "title": "JWT Token Migration (Revised)",
+  "summary": "Updated architecture reusing the existing SQLite WAL pool for refresh token rotation.",
+  "git_context": {
+    "branch": "feat/jwt-migration",
+    "base_sha": "a1b2c3d"
+  },
+  "resolutions": [
+    {
+      "prior_block_id": "comp-session-store",
+      "action": "accepted",
+      "note": "Reused existing SQLite WAL pool instead of opening a dedicated connection."
+    }
+  ],
+  "body": {
+    "diagrams": [
+      {
+        "id": "diag-auth-flow",
+        "title": "Auth Request Flow",
+        "format": "mermaid",
+        "source": "flowchart LR\n  Client --> API\n  API --> SQLite[(Existing SQLite WAL Pool)]",
+        "fallback_summary": "Client -> API -> Existing SQLite WAL Pool"
+      }
+    ],
+    "components": [
+      {
+        "id": "comp-session-store",
+        "name": "Session Store",
+        "change_type": "modified",
+        "baseline": "Redis cluster storing opaque session blobs on every request.",
+        "delta": "In-process Ed25519 JWT verification; refresh token hashes stored via existing SQLite WAL pool.",
+        "files": [
+          {
+            "path": "core/auth/tokens.py",
+            "change": "added"
+          },
+          {
+            "path": "core/auth/redis_store.py",
+            "change": "removed"
+          }
+        ],
+        "risks": [
+          "Clock skew greater than 30s between nodes requires leeway setting"
+        ]
+      },
+      {
+        "id": "comp-key-rotation",
+        "name": "Key Rotation Service",
+        "change_type": "added",
+        "baseline": "No asymmetric signing keys.",
+        "delta": "Supports dual active Ed25519 key IDs for zero-downtime key rotation.",
+        "files": [
+          {
+            "path": "core/auth/keys.py",
+            "change": "added"
+          }
+        ],
+        "risks": []
+      }
+    ],
+    "invariants": [
+      {
+        "id": "inv-api-headers",
+        "description": "Existing Authorization: Bearer header contract remains unchanged."
+      }
+    ]
+  }
+}

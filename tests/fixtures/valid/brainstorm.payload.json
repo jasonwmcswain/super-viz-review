@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-auth-refactor",
+  "round": 1,
+  "stage": "brainstorm",
+  "title": "Session Architecture Options",
+  "summary": "Evaluate stateless JWT vs opaque token storage to eliminate Redis latency.",
+  "git_context": {
+    "branch": "feat/jwt-migration",
+    "base_sha": "a1b2c3d"
+  },
+  "body": {
+    "problem_statement": "Session lookups add 18ms p95 latency and require a shared Redis cluster.",
+    "constraints": [
+      "Zero new infrastructure dependencies",
+      "Must support instant token revocation on password reset"
+    ],
+    "decision_groups": [
+      {
+        "id": "dg-token-strategy",
+        "title": "Token Storage & Revocation Strategy",
+        "selection_mode": "single",
+        "options": [
+          {
+            "id": "opt-jwt-sqlite",
+            "title": "Short-Lived JWT + SQLite Refresh Table",
+            "summary": "10m stateless access tokens; refresh tokens rotated in existing SQLite WAL.",
+            "recommended": true,
+            "effort": "medium",
+            "pros": [
+              "Zero new infra",
+              "Sub-1ms local verification"
+            ],
+            "cons": [
+              "Up to 10m revocation window on access tokens"
+            ],
+            "tradeoffs": {
+              "latency": "Low",
+              "ops_complexity": "Low",
+              "revocation": "Eventual (10m)"
+            }
+          },
+          {
+            "id": "opt-opaque-sqlite",
+            "title": "Opaque Tokens in SQLite WAL",
+            "summary": "Random 256-bit bearer tokens validated against local SQLite WAL with in-memory LRU cache.",
+            "recommended": false,
+            "effort": "low",
+            "pros": [
+              "Immediate revocation on every request",
+              "Simpler key management"
+            ],
+            "cons": [
+              "Requires DB lookup on cache miss"
+            ],
+            "tradeoffs": {
+              "latency": "Medium",
+              "ops_complexity": "Low",
+              "revocation": "Immediate"
+            }
+          }
+        ]
+      }
+    ],
+    "open_questions": [
+      {
+        "id": "q-mobile-ttl",
+        "prompt": "Should mobile refresh tokens last 30 days or 90 days?",
+        "default_answer": "30 days"
+      }
+    ]
+  }
+}

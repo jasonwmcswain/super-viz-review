@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-auth-refactor",
+  "round": 3,
+  "stage": "plan",
+  "title": "JWT Migration Execution Plan",
+  "summary": "Roll out SQLite refresh table, Ed25519 signing, and remove Redis session middleware in two waves.",
+  "git_context": {
+    "branch": "feat/jwt-migration",
+    "base_sha": "a1b2c3d"
+  },
+  "body": {
+    "waves": [
+      {
+        "id": "wave-1",
+        "title": "Wave 1: Contracts & Storage",
+        "parallel": true,
+        "tasks": [
+          {
+            "id": "task-1",
+            "title": "Add refresh_tokens migration and repository",
+            "depends_on": [],
+            "files": [
+              "core/db/migrations/004_refresh.sql",
+              "core/auth/repo.py"
+            ],
+            "verification_gate": "pytest tests/auth/test_repo.py",
+            "estimate": "S",
+            "details": "Use indexed token_hash column with expires_at cleanup query."
+          },
+          {
+            "id": "task-2",
+            "title": "Implement Ed25519 JWT issuer and verifier",
+            "depends_on": [],
+            "files": [
+              "core/auth/tokens.py"
+            ],
+            "verification_gate": "pytest tests/auth/test_tokens.py",
+            "estimate": "S",
+            "details": "Enforce 30s clock-skew leeway and strict algorithm pinning."
+          }
+        ]
+      },
+      {
+        "id": "wave-2",
+        "title": "Wave 2: Middleware Swap & Cleanup",
+        "parallel": false,
+        "tasks": [
+          {
+            "id": "task-3",
+            "title": "Wire JWT middleware and remove Redis session store",
+            "depends_on": [
+              "task-1",
+              "task-2"
+            ],
+            "files": [
+              "core/auth/middleware.py",
+              "core/auth/redis_store.py"
+            ],
+            "verification_gate": "pytest tests/auth/",
+            "estimate": "M",
+            "details": "Preserve Authorization: Bearer header behavior across all routes."
+          }
+        ]
+      }
+    ],
+    "global_gates": [
+      {
+        "id": "gate-lint",
+        "command": "make lint && make typecheck"
+      },
+      {
+        "id": "gate-test",
+        "command": "pytest -q"
+      }
+    ]
+  }
+}

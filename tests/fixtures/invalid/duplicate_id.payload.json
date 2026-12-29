@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-dup-id",
+  "round": 1,
+  "stage": "architecture",
+  "title": "Duplicate Block ID",
+  "summary": "Same block ID reused across component and invariant.",
+  "body": {
+    "components": [
+      {
+        "id": "dup-block",
+        "name": "Component",
+        "change_type": "added",
+        "baseline": "",
+        "delta": "Added",
+        "files": []
+      }
+    ],
+    "invariants": [
+      {
+        "id": "dup-block",
+        "description": "Duplicate ID here"
+      }
+    ]
+  }
+}

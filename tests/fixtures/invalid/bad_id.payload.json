@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-bad-id",
+  "round": 1,
+  "stage": "architecture",
+  "title": "Bad ID Fixture",
+  "summary": "Contains an invalid block ID with uppercase and spaces.",
+  "body": {
+    "components": [
+      {
+        "id": "INVALID ID!",
+        "name": "Bad Component",
+        "change_type": "added",
+        "baseline": "",
+        "delta": "New",
+        "files": []
+      }
+    ]
+  }
+}
