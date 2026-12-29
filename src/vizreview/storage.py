@@ -9,11 +9,12 @@ import re
 import tempfile
 import threading
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from vizreview.errors import PayloadInputError, StorageError
-from vizreview.schema import parse_strict_json
-from vizreview.types import RuntimeState, SessionSummary
+from vizreview.errors import PayloadInputError, StorageError, parse_strict_json
+
+if TYPE_CHECKING:
+    from vizreview.types import RuntimeState, SessionSummary
 
 ROUND_PAYLOAD_RE = re.compile(r"^r([1-9][0-9]*)\.payload\.json$")
 
@@ -113,10 +114,14 @@ def runtime_log_path(payload_path: Path) -> Path:
     return runtime_dir() / f"{runtime_key(payload_path)}.log"
 
 
-def write_runtime_state(state: RuntimeState) -> Path:
-    target = runtime_state_path(Path(state.payload_path))
-    write_json_atomic(target, state.to_dict())
+def write_runtime_dict(payload_path: Path, data: dict[str, Any]) -> Path:
+    target = runtime_state_path(payload_path)
+    write_json_atomic(target, data)
     return target
+
+
+def write_runtime_state(state: RuntimeState) -> Path:
+    return write_runtime_dict(Path(state.payload_path), state.to_dict())
 
 
 def read_runtime_state(payload_path: Path) -> RuntimeState | None:
@@ -127,6 +132,8 @@ def read_runtime_state(payload_path: Path) -> RuntimeState | None:
         data = read_json_strict(target)
         if not isinstance(data, dict):
             return None
+        from vizreview.types import RuntimeState
+
         return RuntimeState.from_dict(data)
     except (PayloadInputError, KeyError, TypeError, ValueError):
         return None
@@ -192,6 +199,8 @@ def scan_sessions(reviews_dir: Path) -> list[SessionSummary]:
     """Scan docs/reviews/ subdirectories and summarize each review session."""
     if not reviews_dir.is_dir():
         return []
+
+    from vizreview.types import SessionSummary
 
     summaries: list[SessionSummary] = []
     for child in sorted(reviews_dir.iterdir()):

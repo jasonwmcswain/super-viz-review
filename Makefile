@@ -1,6 +1,6 @@
 .PHONY: lint typecheck check-deps test test-contract check
 
-VIZREVIEW_BIN ?= vizreview
+VIZREVIEW_BIN ?= $(if $(wildcard .venv/bin/vizreview),.venv/bin/vizreview,vizreview)
 
 lint:
 	ruff check src tests scripts

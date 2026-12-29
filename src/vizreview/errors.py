@@ -1,9 +1,9 @@
-"""Typed error hierarchy and canonical CLI exit codes for vizreview."""
+"""Typed error hierarchy, strict JSON parser, and canonical CLI exit codes."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Final
+import json
+from typing import Any, Final
 
 EXIT_OK: Final[int] = 0
 EXIT_VALIDATION: Final[int] = 1
@@ -17,16 +17,26 @@ class VizReviewError(Exception):
     exit_code: int = EXIT_RUNTIME
 
 
-@dataclass(frozen=True, slots=True)
 class ValidationIssue:
     """Single structured schema or semantic validation failure."""
 
-    path: str
-    code: str
-    message: str
+    __slots__ = ("code", "message", "path")
+
+    def __init__(self, path: str, code: str, message: str) -> None:
+        self.path = path
+        self.code = code
+        self.message = message
 
     def to_dict(self) -> dict[str, str]:
         return {"path": self.path, "code": self.code, "message": self.message}
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, ValidationIssue):
+            return NotImplemented
+        return (self.path, self.code, self.message) == (other.path, other.code, other.message)
+
+    def __repr__(self) -> str:
+        return f"ValidationIssue(path={self.path!r}, code={self.code!r}, message={self.message!r})"
 
 
 class SchemaValidationError(VizReviewError):
@@ -59,3 +69,17 @@ class WorkerStartupError(VizReviewError):
     """Raised when the detached HTTP worker fails to start or become healthy."""
 
     exit_code: int = EXIT_RUNTIME
+
+
+def _reject_json_constant(constant: str) -> Any:
+    raise PayloadInputError(f"Non-standard JSON constant not allowed: {constant}")
+
+
+def parse_strict_json(raw: str) -> Any:
+    """Parse JSON strictly, rejecting NaN, Infinity, and -Infinity."""
+    try:
+        return json.loads(raw, parse_constant=_reject_json_constant)
+    except PayloadInputError:
+        raise
+    except json.JSONDecodeError as exc:
+        raise PayloadInputError(f"Invalid JSON: {exc}") from exc

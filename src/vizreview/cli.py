@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import argparse
-import http.client
 import json
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from vizreview import __version__
 from vizreview.errors import (
@@ -23,9 +20,6 @@ from vizreview.errors import (
     VizReviewError,
     WorkerStartupError,
 )
-from vizreview.platform_hooks import open_browser
-from vizreview.schema import validate_payload
-from vizreview.server import ServerConfig, run_worker
 from vizreview.storage import (
     feedback_path_for,
     find_prev_round,
@@ -36,10 +30,14 @@ from vizreview.storage import (
     runtime_log_path,
     scan_sessions,
 )
-from vizreview.types import RuntimeState, ServerMode
+
+if TYPE_CHECKING:
+    import argparse
+
+    from vizreview.types import RuntimeState, ServerMode
 
 WORKER_START_TIMEOUT_S = 3.0
-READY_POLL_INTERVAL_S = 0.01
+READY_POLL_INTERVAL_S = 0.005
 FEEDBACK_POLL_INTERVAL_S = 0.1
 
 
@@ -56,6 +54,8 @@ def _http_call(
     token: str | None = None,
     timeout: float = 1.0,
 ) -> tuple[int, dict[str, Any]] | None:
+    import http.client
+
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         headers: dict[str, str] = {"Host": f"127.0.0.1:{port}"}
@@ -98,11 +98,13 @@ def _spawn_worker(
     notify: bool,
     clipboard: bool,
 ) -> RuntimeState:
+    import subprocess
+
     resolved = payload_path.resolve()
     cmd = [
         sys.executable,
-        "-m",
-        "vizreview.cli",
+        "-c",
+        "from vizreview.cli import main; raise SystemExit(main())",
         "_serve",
         "--payload",
         str(resolved),
@@ -114,6 +116,7 @@ def _spawn_worker(
         str(idle_ttl),
         "--parent-pid",
         str(os.getpid()),
+        "--prevalidated",
     ]
     if prev_path is not None:
         cmd.extend(["--prev", str(prev_path.resolve())])
@@ -148,6 +151,8 @@ def _spawn_worker(
 
 
 def _load_and_validate_payload(payload_path: Path, prev_arg: str | None) -> tuple[Path | None, str]:
+    from vizreview.schema import validate_payload
+
     data = read_json_strict(payload_path)
     prev_path: Path | None = None
     if prev_arg is not None:
@@ -235,6 +240,8 @@ def _cmd_open(args: argparse.Namespace) -> int:
         )
 
     if not args.no_open:
+        from vizreview.platform_hooks import open_browser
+
         open_browser(state.url, log_path=runtime_log_path(resolved))
 
     if timeout_s > 0:
@@ -315,6 +322,8 @@ def _cmd_view(args: argparse.Namespace) -> int:
         )
 
     if not args.no_open:
+        from vizreview.platform_hooks import open_browser
+
         open_browser(state.url, log_path=runtime_log_path(resolved))
 
     _print_json(
@@ -397,22 +406,82 @@ def _cmd_ls(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _cmd_serve(args: argparse.Namespace) -> int:
+def _fast_serve(raw_args: list[str]) -> int:
+    """Fast-path parser for internal `_serve` command (avoids argparse import latency)."""
+    from vizreview.server import ServerConfig, run_worker
+
+    payload: str | None = None
+    display_payload: str | None = None
+    prev: str | None = None
+    mode: ServerMode = "live"
+    idle_ttl = 1800.0
+    parent_pid: int | None = None
+    detached = False
+    notify = True
+    clipboard = True
+    prevalidated = False
+
+    i = 0
+    n = len(raw_args)
+    while i < n:
+        flag = raw_args[i]
+        if flag == "--payload" and i + 1 < n:
+            payload = raw_args[i + 1]
+            i += 2
+        elif flag == "--display-payload" and i + 1 < n:
+            display_payload = raw_args[i + 1]
+            i += 2
+        elif flag == "--prev" and i + 1 < n:
+            prev = raw_args[i + 1]
+            i += 2
+        elif flag == "--mode" and i + 1 < n:
+            val = raw_args[i + 1]
+            if val not in ("live", "view"):
+                return EXIT_VALIDATION
+            mode = cast("ServerMode", val)
+            i += 2
+        elif flag == "--idle-ttl" and i + 1 < n:
+            idle_ttl = float(raw_args[i + 1])
+            i += 2
+        elif flag == "--parent-pid" and i + 1 < n:
+            parent_pid = int(raw_args[i + 1])
+            i += 2
+        elif flag == "--detached":
+            detached = True
+            i += 1
+        elif flag == "--no-notify":
+            notify = False
+            i += 1
+        elif flag == "--no-clipboard":
+            clipboard = False
+            i += 1
+        elif flag == "--prevalidated":
+            prevalidated = True
+            i += 1
+        else:
+            return EXIT_VALIDATION
+
+    if payload is None:
+        return EXIT_VALIDATION
+
     cfg = ServerConfig(
-        payload_path=Path(args.payload),
-        display_payload_path=Path(args.display_payload) if args.display_payload else None,
-        prev_payload_path=Path(args.prev) if args.prev else None,
-        mode=args.mode,
-        idle_ttl=float(args.idle_ttl),
-        parent_pid=int(args.parent_pid) if args.parent_pid is not None else None,
-        detached=bool(args.detached),
-        notify=not args.no_notify,
-        clipboard=not args.no_clipboard,
+        payload_path=Path(payload),
+        display_payload_path=Path(display_payload) if display_payload else None,
+        prev_payload_path=Path(prev) if prev else None,
+        mode=mode,
+        idle_ttl=idle_ttl,
+        parent_pid=parent_pid,
+        detached=detached,
+        notify=notify,
+        clipboard=clipboard,
+        prevalidated=prevalidated,
     )
     return run_worker(cfg)
 
 
 def build_parser() -> argparse.ArgumentParser:
+    import argparse
+
     parser = argparse.ArgumentParser(
         prog="vizreview",
         description="Zero-dependency ephemeral CLI for interactive visual agent reviews.",
@@ -474,14 +543,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--detached", action="store_true")
     p_serve.add_argument("--no-notify", action="store_true")
     p_serve.add_argument("--no-clipboard", action="store_true")
+    p_serve.add_argument("--prevalidated", action="store_true")
 
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = sys.argv[1:] if argv is None else argv
+    if raw_argv and raw_argv[0] == "_serve":
+        try:
+            return _fast_serve(raw_argv[1:])
+        except VizReviewError as exc:
+            print(str(exc), file=sys.stderr)
+            return exc.exit_code
+        except Exception as exc:
+            print(f"Unexpected error: {exc}", file=sys.stderr)
+            return EXIT_RUNTIME
+
     parser = build_parser()
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_args(raw_argv)
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else EXIT_VALIDATION
         return EXIT_OK if code == 0 else EXIT_VALIDATION
@@ -505,8 +586,6 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_status(args)
         if args.command == "ls":
             return _cmd_ls(args)
-        if args.command == "_serve":
-            return _cmd_serve(args)
     except VizReviewError as exc:
         print(str(exc), file=sys.stderr)
         return exc.exit_code

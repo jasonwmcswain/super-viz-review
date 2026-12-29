@@ -3,23 +3,24 @@
 from __future__ import annotations
 
 import hmac
-import importlib.resources
 import json
 import os
 import secrets
 import signal
 import threading
 import time
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
-from vizreview.errors import PayloadInputError, SchemaValidationError, StorageError
-from vizreview.platform_hooks import copy_to_clipboard, format_resume_prompt, send_notification
-from vizreview.schema import parse_strict_json, validate_feedback, validate_payload
+from vizreview.errors import (
+    PayloadInputError,
+    SchemaValidationError,
+    StorageError,
+    parse_strict_json,
+)
 from vizreview.storage import (
     feedback_path_for,
     find_prev_round,
@@ -29,9 +30,11 @@ from vizreview.storage import (
     remove_runtime_state,
     runtime_log_path,
     write_json_atomic,
-    write_runtime_state,
+    write_runtime_dict,
 )
-from vizreview.types import RuntimeState, ServerMode
+
+if TYPE_CHECKING:
+    from vizreview.types import ServerMode
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
 MERMAID_CDN_ORIGIN = "https://cdn.jsdelivr.net"
@@ -41,22 +44,58 @@ def _utc_iso(dt: datetime) -> str:
     return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-@dataclass(frozen=True, slots=True)
 class ServerConfig:
-    payload_path: Path
-    display_payload_path: Path | None = None
-    prev_payload_path: Path | None = None
-    mode: ServerMode = "live"
-    idle_ttl: float = 1800.0
-    parent_pid: int | None = None
-    detached: bool = False
-    notify: bool = True
-    clipboard: bool = True
-    shutdown_delay: float = 0.4
-    watchdog_interval: float = 1.0
+    __slots__ = (
+        "clipboard",
+        "detached",
+        "display_payload_path",
+        "idle_ttl",
+        "mode",
+        "notify",
+        "parent_pid",
+        "payload_path",
+        "prev_payload_path",
+        "prevalidated",
+        "shutdown_delay",
+        "watchdog_interval",
+    )
+
+    def __init__(
+        self,
+        payload_path: Path,
+        *,
+        display_payload_path: Path | None = None,
+        prev_payload_path: Path | None = None,
+        mode: ServerMode = "live",
+        idle_ttl: float = 1800.0,
+        parent_pid: int | None = None,
+        detached: bool = False,
+        notify: bool = True,
+        clipboard: bool = True,
+        shutdown_delay: float = 0.4,
+        watchdog_interval: float = 1.0,
+        prevalidated: bool = False,
+    ) -> None:
+        self.payload_path = payload_path
+        self.display_payload_path = display_payload_path
+        self.prev_payload_path = prev_payload_path
+        self.mode = mode
+        self.idle_ttl = idle_ttl
+        self.parent_pid = parent_pid
+        self.detached = detached
+        self.notify = notify
+        self.clipboard = clipboard
+        self.shutdown_delay = shutdown_delay
+        self.watchdog_interval = watchdog_interval
+        self.prevalidated = prevalidated
 
 
 def _load_ui_html() -> str:
+    local_path = Path(__file__).resolve().parent / "ui" / "index.html"
+    if local_path.is_file():
+        return local_path.read_text(encoding="utf-8")
+    import importlib.resources
+
     return (
         importlib.resources.files("vizreview.ui").joinpath("index.html").read_text(encoding="utf-8")
     )
@@ -213,6 +252,8 @@ class _ReviewRequestHandler(BaseHTTPRequestHandler):
                 return
 
             try:
+                from vizreview.schema import validate_feedback
+
                 validate_feedback(fb_data, payload=rs.payload_data)
             except SchemaValidationError as exc:
                 self._send_json(422, {"error": "Validation failed", "errors": exc.to_list()})
@@ -253,7 +294,10 @@ class ReviewServer:
         if prev_f is not None:
             self.prev_feedback_data = self._load_dict(prev_f)
 
-        validate_payload(self.payload_data, prev_payload=self.prev_payload_data)
+        if not config.prevalidated:
+            from vizreview.schema import validate_payload
+
+            validate_payload(self.payload_data, prev_payload=self.prev_payload_data)
 
         if self.feedback_path.is_file():
             self.existing_feedback_data = self._load_dict(self.feedback_path)
@@ -288,19 +332,21 @@ class ReviewServer:
         return data
 
     def _persist_runtime(self) -> None:
-        state = RuntimeState(
-            pid=os.getpid(),
-            port=self.port,
-            token=self.token,
-            url=self.url,
-            payload_path=str(self.payload_path),
-            feedback_path=str(self.feedback_path),
-            mode=self.config.mode,
-            started_at=self.started_at,
-            expires_at=self.expires_at,
-            detached=self._detached,
+        write_runtime_dict(
+            self.payload_path,
+            {
+                "pid": os.getpid(),
+                "port": self.port,
+                "token": self.token,
+                "url": self.url,
+                "payload_path": str(self.payload_path),
+                "feedback_path": str(self.feedback_path),
+                "mode": self.config.mode,
+                "started_at": self.started_at,
+                "expires_at": self.expires_at,
+                "detached": self._detached,
+            },
         )
-        write_runtime_state(state)
 
     def health_payload(self) -> dict[str, Any]:
         with self._lock:
@@ -377,6 +423,12 @@ class ReviewServer:
         }
 
     def _run_async_hooks(self) -> None:
+        from vizreview.platform_hooks import (
+            copy_to_clipboard,
+            format_resume_prompt,
+            send_notification,
+        )
+
         prompt = format_resume_prompt(self.display_feedback_path)
         copied = False
         if self.config.clipboard:

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections import deque
 from datetime import datetime
 from typing import Any, cast
 
-from vizreview.errors import PayloadInputError, SchemaValidationError, ValidationIssue
+from vizreview.errors import (
+    SchemaValidationError,
+    ValidationIssue,
+    parse_strict_json,
+)
 from vizreview.types import (
     Annotation,
     AnnotationStatus,
@@ -39,6 +42,14 @@ from vizreview.types import (
     Stage,
 )
 
+__all__ = [
+    "BLOCK_ID_RE",
+    "collect_block_ids",
+    "parse_strict_json",
+    "validate_feedback",
+    "validate_payload",
+]
+
 BLOCK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 UTC_RFC3339_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
@@ -50,20 +61,6 @@ ESTIMATE_SIZES: frozenset[str] = frozenset({"XS", "S", "M", "L", "XL"})
 RESOLUTION_ACTIONS: frozenset[str] = frozenset({"accepted", "adapted", "pushed_back"})
 DECISIONS: frozenset[str] = frozenset({"approve", "revise", "reject"})
 ANNOTATION_STATUSES: frozenset[str] = frozenset({"approve", "revise", "reject", "question"})
-
-
-def _reject_json_constant(constant: str) -> Any:
-    raise PayloadInputError(f"Non-standard JSON constant not allowed: {constant}")
-
-
-def parse_strict_json(raw: str) -> Any:
-    """Parse JSON strictly, rejecting NaN, Infinity, and -Infinity."""
-    try:
-        return json.loads(raw, parse_constant=_reject_json_constant)
-    except PayloadInputError:
-        raise
-    except json.JSONDecodeError as exc:
-        raise PayloadInputError(f"Invalid JSON: {exc}") from exc
 
 
 def _is_int(value: Any) -> bool:
