@@ -229,6 +229,15 @@ def _cmd_open(args: argparse.Namespace) -> int:
         if refreshed is not None:
             state = refreshed
     else:
+        if existing is not None and _check_live_worker(existing, "view"):
+            import contextlib
+            import signal
+
+            with contextlib.suppress(OSError):
+                os.kill(existing.pid, signal.SIGTERM)
+            wait_end = time.monotonic() + 0.5
+            while time.monotonic() < wait_end and is_pid_alive(existing.pid):
+                time.sleep(0.01)
         state = _spawn_worker(
             payload_path,
             prev_path=prev_path,
@@ -244,37 +253,37 @@ def _cmd_open(args: argparse.Namespace) -> int:
 
         open_browser(state.url, log_path=runtime_log_path(resolved))
 
+    def _emit_submitted() -> int:
+        feedback = read_json_strict(fb_path)
+        _print_json(
+            {
+                "status": "submitted",
+                "payload_path": str(payload_path),
+                "feedback_path": str(fb_path),
+                "feedback": feedback,
+            }
+        )
+        return EXIT_OK
+
     if timeout_s > 0:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             if fb_path.is_file():
-                feedback = read_json_strict(fb_path)
-                _print_json(
-                    {
-                        "status": "submitted",
-                        "payload_path": str(payload_path),
-                        "feedback_path": str(fb_path),
-                        "feedback": feedback,
-                    }
-                )
-                return EXIT_OK
+                return _emit_submitted()
             if not is_pid_alive(state.pid):
                 if fb_path.is_file():
-                    feedback = read_json_strict(fb_path)
-                    _print_json(
-                        {
-                            "status": "submitted",
-                            "payload_path": str(payload_path),
-                            "feedback_path": str(fb_path),
-                            "feedback": feedback,
-                        }
-                    )
-                    return EXIT_OK
+                    return _emit_submitted()
                 raise WorkerStartupError("Review worker exited before feedback was submitted")
             time.sleep(min(FEEDBACK_POLL_INTERVAL_S, max(0.0, deadline - time.monotonic())))
 
+    if fb_path.is_file():
+        return _emit_submitted()
+
     # Timeout elapsed (or --timeout 0): ensure worker knows it is detached
-    _http_call(state.port, "POST", "/api/detach", token=state.token, timeout=0.5)
+    detach_res = _http_call(state.port, "POST", "/api/detach", token=state.token, timeout=0.5)
+    if (detach_res is not None and detach_res[1].get("status") == "submitted") or fb_path.is_file():
+        return _emit_submitted()
+
     latest = read_runtime_state(resolved) or state
     _print_json(
         {

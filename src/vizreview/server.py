@@ -37,7 +37,8 @@ if TYPE_CHECKING:
     from vizreview.types import ServerMode
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
-MERMAID_CDN_ORIGIN = "https://cdn.jsdelivr.net"
+MERMAID_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
+AUTH_COOKIE_NAME = "vizreview_auth"
 
 
 def _utc_iso(dt: datetime) -> str:
@@ -151,11 +152,28 @@ class _ReviewRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    def _send_html(self, status: int, html: str, *, csp: str | None = None) -> None:
+    def _check_auth_cookie(self) -> bool:
+        raw_cookie = self.headers.get("Cookie") or ""
+        for part in raw_cookie.split(";"):
+            name, sep, value = part.strip().partition("=")
+            if sep and name == AUTH_COOKIE_NAME:
+                return hmac.compare_digest(value.strip(), self.server.review_server.token)
+        return False
+
+    def _send_html(
+        self,
+        status: int,
+        html: str,
+        *,
+        csp: str | None = None,
+        set_cookie: str | None = None,
+    ) -> None:
         raw = html.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        if set_cookie is not None:
+            self.send_header("Set-Cookie", set_cookie)
         self._send_security_headers(csp=csp)
         self.end_headers()
         self.wfile.write(raw)
@@ -192,14 +210,18 @@ class _ReviewRequestHandler(BaseHTTPRequestHandler):
         if parsed.path == "/":
             qs = parse_qs(parsed.query)
             q_token = qs.get("token", [""])[0]
-            if rs.config.mode == "live" and not hmac.compare_digest(q_token, rs.token):
+            token_ok = bool(q_token) and hmac.compare_digest(q_token, rs.token)
+            cookie_ok = self._check_auth_cookie()
+            if not (token_ok or cookie_ok):
                 self._send_json(403, {"error": "Missing or invalid review token"})
                 return
-            if rs.config.mode == "view" and q_token and not hmac.compare_digest(q_token, rs.token):
-                self._send_json(403, {"error": "Invalid review token"})
-                return
             html, csp = rs.rendered_index()
-            self._send_html(200, html, csp=csp)
+            cookie_hdr = (
+                f"{AUTH_COOKIE_NAME}={rs.token}; HttpOnly; SameSite=Strict; Path=/"
+                if token_ok
+                else None
+            )
+            self._send_html(200, html, csp=csp, set_cookie=cookie_hdr)
             return
 
         if parsed.path == "/api/review":
@@ -226,15 +248,17 @@ class _ReviewRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
 
         if parsed.path == "/api/heartbeat":
-            _ = self._read_body()
+            if self._read_body() is None:
+                return
             expires_at = rs.touch_heartbeat()
             self._send_json(200, {"status": "ok", "expires_at": expires_at})
             return
 
         if parsed.path == "/api/detach":
-            _ = self._read_body()
-            rs.mark_detached()
-            self._send_json(200, {"status": "detached"})
+            if self._read_body() is None:
+                return
+            status_str = rs.mark_detached()
+            self._send_json(200, {"status": status_str})
             return
 
         if parsed.path == "/api/submit":
@@ -312,6 +336,7 @@ class ReviewServer:
         self._detached = config.detached
         self._shutdown_started = False
         self._stop_event = threading.Event()
+        self._hooks_thread: threading.Thread | None = None
 
         now = datetime.now(UTC)
         self.started_at = _utc_iso(now)
@@ -362,7 +387,7 @@ class ReviewServer:
         html = self._html_template.replace("__CSP_NONCE__", self.csp_nonce)
         csp = (
             "default-src 'none'; "
-            f"script-src 'nonce-{self.csp_nonce}' {MERMAID_CDN_ORIGIN}; "
+            f"script-src 'nonce-{self.csp_nonce}' {MERMAID_SCRIPT_URL}; "
             "style-src 'unsafe-inline'; "
             "img-src 'self' data: blob:; "
             "font-src 'self' data:; "
@@ -391,10 +416,14 @@ class ReviewServer:
             self._persist_runtime()
         return exp
 
-    def mark_detached(self) -> None:
-        with self._lock:
-            self._detached = True
-            self._persist_runtime()
+    def mark_detached(self) -> str:
+        with self._submit_lock:
+            if self._submitted or self.feedback_path.exists():
+                return "submitted"
+            with self._lock:
+                self._detached = True
+                self._persist_runtime()
+            return "detached"
 
     def _is_detached_now(self) -> bool:
         with self._lock:
@@ -414,7 +443,10 @@ class ReviewServer:
             self.existing_feedback_data = feedback_data
 
         if self._is_detached_now():
-            threading.Thread(target=self._run_async_hooks, daemon=True).start()
+            hooks_thread = threading.Thread(target=self._run_async_hooks, daemon=True)
+            with self._lock:
+                self._hooks_thread = hooks_thread
+            hooks_thread.start()
 
         threading.Thread(target=self._delayed_shutdown, daemon=True).start()
         return 200, {
@@ -469,7 +501,11 @@ class ReviewServer:
         finally:
             self._stop_event.set()
             self._httpd.server_close()
-            remove_runtime_state(self.payload_path)
+            remove_runtime_state(self.payload_path, expected_pid=os.getpid())
+            with self._lock:
+                hooks_thread = self._hooks_thread
+            if hooks_thread is not None and hooks_thread.is_alive():
+                hooks_thread.join(timeout=5.0)
 
 
 def run_worker(config: ServerConfig) -> int:

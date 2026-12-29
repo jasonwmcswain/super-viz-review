@@ -146,3 +146,74 @@ def test_scan_sessions(tmp_path: Path) -> None:
     sessions_after = scan_sessions(reviews_root)
     assert sessions_after[0].status == "approved"
     assert sessions_after[0].feedback_path is not None
+
+
+def test_runtime_dir_and_files_have_strict_permissions_and_reject_symlinks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import stat
+    import tempfile
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    payload = tmp_path / "r1.payload.json"
+    payload.write_text("{}", encoding="utf-8")
+    state = RuntimeState(
+        pid=os.getpid(),
+        port=43211,
+        token="secret-tok",
+        url="http://127.0.0.1:43211/?token=secret-tok",
+        payload_path=str(payload.resolve()),
+        feedback_path=str((tmp_path / "r1.feedback.json").resolve()),
+        mode="live",
+        started_at="2026-12-29T07:00:00Z",
+        expires_at="2026-12-29T07:30:00Z",
+    )
+    rt_path = write_runtime_state(state)
+    dir_mode = stat.S_IMODE(rt_path.parent.stat().st_mode)
+    file_mode = stat.S_IMODE(rt_path.stat().st_mode)
+    assert dir_mode == 0o700
+    assert file_mode == 0o600
+
+    # Symlinked runtime directory must be rejected
+    sym_tmp = tmp_path / "sym_tmp"
+    sym_tmp.mkdir()
+    real_target = tmp_path / "other"
+    real_target.mkdir()
+    (sym_tmp / "vizreview").symlink_to(real_target)
+    monkeypatch.setattr(tempfile, "tempdir", str(sym_tmp))
+    with pytest.raises(StorageError, match=r"symlink"):
+        write_runtime_state(state)
+
+
+def test_remove_runtime_state_checks_expected_pid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tempfile
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    payload = tmp_path / "r1.payload.json"
+    payload.write_text("{}", encoding="utf-8")
+    state = RuntimeState(
+        pid=os.getpid(),
+        port=43212,
+        token="tok",
+        url="http://127.0.0.1:43212/?token=tok",
+        payload_path=str(payload.resolve()),
+        feedback_path=str((tmp_path / "r1.feedback.json").resolve()),
+        mode="live",
+        started_at="2026-12-29T07:00:00Z",
+        expires_at="2026-12-29T07:30:00Z",
+    )
+    write_runtime_state(state)
+    remove_runtime_state(payload, expected_pid=os.getpid() + 999)
+    assert read_runtime_state(payload) is not None
+    remove_runtime_state(payload, expected_pid=os.getpid())
+    assert read_runtime_state(payload) is None
+
+
+def test_parse_round_filename_rejects_trailing_newline() -> None:
+    assert parse_round_filename(Path("r1.payload.json\n")) is None

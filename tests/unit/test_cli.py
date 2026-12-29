@@ -151,3 +151,61 @@ def test_open_timeout_zero_detaches_and_strict_exit(
         if rt is not None:
             with contextlib.suppress(OSError):
                 os.kill(rt.pid, signal.SIGTERM)
+
+
+def test_open_supersedes_existing_view_worker_without_clobbering_runtime(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import time
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    src_dir = str(Path(__file__).resolve().parents[2] / "src")
+    monkeypatch.setenv("PYTHONPATH", src_dir)
+
+    dest = tmp_path / "2026-12-29-auth-refactor"
+    shutil.copytree(FIXTURES / "session/2026-12-29-auth-refactor", dest)
+    r2 = dest / "r2.payload.json"
+
+    view_pid: int | None = None
+    live_pid: int | None = None
+    try:
+        rc_view = cli.main(["view", str(r2), "--idle-ttl", "30", "--no-open"])
+        assert rc_view == EXIT_OK
+        capsys.readouterr()
+        rt_view = read_runtime_state(r2)
+        assert rt_view is not None
+        view_pid = rt_view.pid
+
+        rc_open = cli.main(
+            [
+                "open",
+                str(r2),
+                "--timeout",
+                "0",
+                "--idle-ttl",
+                "30",
+                "--no-open",
+                "--no-notify",
+                "--no-clipboard",
+            ]
+        )
+        assert rc_open == EXIT_OK
+        capsys.readouterr()
+        # Give superseded view worker time to exit and run its finally cleanup
+        time.sleep(0.3)
+        rt_live = read_runtime_state(r2)
+        assert rt_live is not None
+        assert rt_live.mode == "live"
+        assert rt_live.pid != view_pid
+        live_pid = rt_live.pid
+        # Superseded view worker should have been terminated cleanly
+        with pytest.raises(ProcessLookupError):
+            os.kill(view_pid, 0)
+    finally:
+        for pid in (view_pid, live_pid):
+            if pid is not None:
+                with contextlib.suppress(OSError):
+                    os.kill(pid, signal.SIGTERM)

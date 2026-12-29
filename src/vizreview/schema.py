@@ -50,8 +50,8 @@ __all__ = [
     "validate_payload",
 ]
 
-BLOCK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
-UTC_RFC3339_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+BLOCK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}\Z")
+UTC_RFC3339_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
 
 STAGES: frozenset[str] = frozenset({"brainstorm", "architecture", "plan"})
 SELECTION_MODES: frozenset[str] = frozenset({"single", "multi"})
@@ -911,6 +911,7 @@ def validate_feedback(
                 issues.append(ValidationIssue(g_path, "invalid_type", "Expected array of IDs"))
                 continue
             cleaned: list[str] = []
+            seen_opts: set[str] = set()
             for idx, opt_id in enumerate(gv):
                 if not isinstance(opt_id, str) or not BLOCK_ID_RE.match(opt_id):
                     issues.append(
@@ -920,7 +921,16 @@ def validate_feedback(
                             f"Invalid option ID '{opt_id}'",
                         )
                     )
+                elif opt_id in seen_opts:
+                    issues.append(
+                        ValidationIssue(
+                            f"{g_path}[{idx}]",
+                            "duplicate_selection",
+                            f"Duplicate option ID '{opt_id}' in group '{gk}'",
+                        )
+                    )
                 else:
+                    seen_opts.add(opt_id)
                     cleaned.append(opt_id)
             selections[gk] = cleaned
 
@@ -946,6 +956,7 @@ def validate_feedback(
 
     # Validate annotations
     annotations: list[Annotation] = []
+    seen_ann_blocks: set[str] = set()
     if "annotations" not in data:
         issues.append(
             ValidationIssue("$.annotations", "missing_field", "Missing required 'annotations'")
@@ -961,6 +972,17 @@ def validate_feedback(
                 continue
             _check_unknown_keys(ann, ann_allowed, a_path, issues)
             bid = _req_block_id(ann, "block_id", a_path, issues)
+            if bid:
+                if bid in seen_ann_blocks:
+                    issues.append(
+                        ValidationIssue(
+                            f"{a_path}.block_id",
+                            "duplicate_annotation",
+                            f"Duplicate annotation for block_id '{bid}'",
+                        )
+                    )
+                else:
+                    seen_ann_blocks.add(bid)
             st = _req_enum(ann, "status", ANNOTATION_STATUSES, a_path, issues)
             cmt = _req_str(ann, "comment", a_path, issues)
             st_typed = cast(AnnotationStatus, st) if st in ANNOTATION_STATUSES else "revise"
@@ -1053,6 +1075,23 @@ def validate_feedback(
                             f"Open question '{qk}' does not exist in payload",
                         )
                     )
+        else:
+            for gk in selections:
+                issues.append(
+                    ValidationIssue(
+                        f"$.selections.{gk}",
+                        "unexpected_selection",
+                        f"Selections are not valid for stage '{payload.get('stage')}'",
+                    )
+                )
+            for qk in question_answers:
+                issues.append(
+                    ValidationIssue(
+                        f"$.question_answers.{qk}",
+                        "unexpected_question_answer",
+                        f"Question answers are not valid for stage '{payload.get('stage')}'",
+                    )
+                )
 
     if issues:
         raise SchemaValidationError(issues)

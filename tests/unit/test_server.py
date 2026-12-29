@@ -260,3 +260,173 @@ def test_server_idle_ttl_shuts_down_and_cleans_runtime(
     thread.join(timeout=3.0)
     assert not thread.is_alive()
     assert read_runtime_state(payload_path) is None
+
+
+def test_reload_cookie_auth_works_in_live_and_view_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    for mode in ("live", "view"):
+        payload_path = _make_session(tmp_path / mode)
+        server = ReviewServer(
+            ServerConfig(
+                payload_path=payload_path,
+                mode=mode,
+                idle_ttl=30.0,
+                notify=False,
+                clipboard=False,
+            )
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            # Bare GET / without token or cookie must fail in BOTH live and view modes
+            status, _, _ = _request(server.port, "GET", "/")
+            assert status == 403
+
+            # Initial GET /?token=... sets HttpOnly SameSite=Strict cookie
+            status, hdrs, body = _request(server.port, "GET", f"/?token={server.token}")
+            assert status == 200
+            cookie_hdr = hdrs.get("set-cookie", "")
+            assert f"vizreview_auth={server.token}" in cookie_hdr
+            assert "HttpOnly" in cookie_hdr
+            assert "SameSite=Strict" in cookie_hdr
+
+            # Verify exact pinned Mermaid CDN URL in CSP and real SRI in HTML
+            csp = hdrs["content-security-policy"]
+            assert "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js" in csp
+            assert (
+                b"sha384-rbtjAdnIQE/aQJGEgXrVUlMibdfTSa4PQju4HDhN3sR2PmaKFzhEafuePsl9H/9I" in body
+            )
+
+            # Reload (GET / with Cookie header, no ?token=) succeeds
+            status_reload, _, _ = _request(
+                server.port,
+                "GET",
+                "/",
+                headers={"Cookie": f"vizreview_auth={server.token}"},
+            )
+            assert status_reload == 200
+        finally:
+            server.shutdown_cleanly()
+            thread.join(timeout=3)
+
+
+def test_detached_hooks_complete_before_server_exits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from vizreview import platform_hooks
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    events: list[str] = []
+
+    def _slow_clip(text: str, **_kw: Any) -> bool:
+        time.sleep(0.35)
+        events.append(f"clip:{text}")
+        return True
+
+    def _slow_notify(title: str, msg: str, **_kw: Any) -> bool:
+        time.sleep(0.25)
+        events.append(f"notify:{title}")
+        return True
+
+    monkeypatch.setattr(platform_hooks, "copy_to_clipboard", _slow_clip)
+    monkeypatch.setattr(platform_hooks, "send_notification", _slow_notify)
+
+    payload_path = _make_session(tmp_path)
+    server = ReviewServer(
+        ServerConfig(
+            payload_path=payload_path,
+            mode="live",
+            idle_ttl=30.0,
+            detached=True,
+            notify=True,
+            clipboard=True,
+            shutdown_delay=0.05,
+        )
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status, _, _ = _request(
+            server.port,
+            "POST",
+            "/api/submit",
+            headers={
+                "X-VizReview-Token": server.token,
+                "Origin": f"http://127.0.0.1:{server.port}",
+                "Content-Type": "application/json",
+            },
+            body=json.dumps(_valid_r2_feedback()).encode("utf-8"),
+        )
+        assert status == 200
+        thread.join(timeout=4.0)
+        assert not thread.is_alive()
+        assert len(events) == 2
+        assert events[0].startswith("clip:")
+        assert events[1] == "notify:vizreview"
+    finally:
+        server.shutdown_cleanly()
+        thread.join(timeout=3)
+
+
+def test_detach_after_submit_and_bad_content_length(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    payload_path = _make_session(tmp_path)
+    server = ReviewServer(
+        ServerConfig(
+            payload_path=payload_path,
+            mode="live",
+            idle_ttl=30.0,
+            notify=False,
+            clipboard=False,
+            shutdown_delay=0.5,
+        )
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        # Bad Content-Length on heartbeat and detach returns single 400 (no double response)
+        for endpoint in ("/api/heartbeat", "/api/detach"):
+            status, _, data = _request(
+                server.port,
+                "POST",
+                endpoint,
+                headers={
+                    "X-VizReview-Token": server.token,
+                    "Content-Length": "not-a-number",
+                },
+            )
+            assert status == 400
+            assert "error" in json.loads(data)
+
+        # Submit then detach must report status=="submitted"
+        status, _, _ = _request(
+            server.port,
+            "POST",
+            "/api/submit",
+            headers={"X-VizReview-Token": server.token, "Content-Type": "application/json"},
+            body=json.dumps(_valid_r2_feedback()).encode("utf-8"),
+        )
+        assert status == 200
+
+        status_d, _, data_d = _request(
+            server.port,
+            "POST",
+            "/api/detach",
+            headers={"X-VizReview-Token": server.token, "Content-Type": "application/json"},
+            body=b"{}",
+        )
+        assert status_d == 200
+        assert json.loads(data_d)["status"] == "submitted"
+    finally:
+        server.shutdown_cleanly()
+        thread.join(timeout=3)

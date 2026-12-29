@@ -464,12 +464,17 @@
     (() => {
       "use strict";
 
-      // Extract token into closure memory and scrub from URL bar immediately.
+      // Extract token into closure memory & tab-scoped sessionStorage, then scrub URL bar.
+      const TOKEN_STORAGE_KEY = "vizreview:token";
       const urlParams = new URLSearchParams(window.location.search);
-      const AUTH_TOKEN = urlParams.get("token") || "";
-      if (urlParams.has("token")) {
+      const urlToken = urlParams.get("token");
+      if (urlToken) {
+        try { sessionStorage.setItem(TOKEN_STORAGE_KEY, urlToken); } catch (_) {}
         window.history.replaceState(null, "", window.location.pathname);
       }
+      let storedToken = "";
+      try { storedToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || ""; } catch (_) {}
+      const AUTH_TOKEN = urlToken || storedToken;
 
       // 15-line transport shim ready for Option C (fetch), Option D (MCP App), Option E (VS Code).
       const ReviewBridge = {
@@ -509,6 +514,7 @@
       };
 
       const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
+      const MERMAID_SRI = "sha384-rbtjAdnIQE/aQJGEgXrVUlMibdfTSa4PQju4HDhN3sR2PmaKFzhEafuePsl9H/9I";
       const MERMAID_TIMEOUT_MS = 2500;
       const HEARTBEAT_MS = 60000;
 
@@ -595,20 +601,73 @@
         } catch (_) {}
       }
 
+      function isPlainObject(v) {
+        return Boolean(v && typeof v === "object" && !Array.isArray(v));
+      }
+
       function loadDraft() {
         const key = draftKey();
-        if (!key) return;
+        const payload = state.bundle && state.bundle.payload;
+        if (!key || !payload) return;
         try {
           const raw = localStorage.getItem(key);
           if (!raw) return;
           const d = JSON.parse(raw);
-          if (d && typeof d === "object") {
-            if (d.decision) state.decision = d.decision;
-            if (typeof d.decisionManual === "boolean") state.decisionManual = d.decisionManual;
-            if (d.selections && typeof d.selections === "object") state.selections = d.selections;
-            if (d.question_answers && typeof d.question_answers === "object") state.question_answers = d.question_answers;
-            if (d.annotations && typeof d.annotations === "object") state.annotations = d.annotations;
-            if (typeof d.global_comment === "string") state.global_comment = d.global_comment;
+          if (!isPlainObject(d)) return;
+
+          const validDecisions = new Set(["approve", "revise", "reject"]);
+          const validAnnStatuses = new Set(["approve", "revise", "reject", "question"]);
+          if (typeof d.decision === "string" && validDecisions.has(d.decision)) {
+            state.decision = d.decision;
+          }
+          if (typeof d.decisionManual === "boolean") state.decisionManual = d.decisionManual;
+          if (typeof d.global_comment === "string") state.global_comment = d.global_comment;
+
+          const validBlockIds = new Set(extractBlocksMap(payload).keys());
+          if (isPlainObject(d.annotations)) {
+            const cleanAnns = {};
+            for (const [bid, entry] of Object.entries(d.annotations)) {
+              if (!validBlockIds.has(bid) || !isPlainObject(entry)) continue;
+              if (typeof entry.status !== "string" || !validAnnStatuses.has(entry.status)) continue;
+              cleanAnns[bid] = {
+                status: entry.status,
+                comment: typeof entry.comment === "string" ? entry.comment : "",
+              };
+            }
+            state.annotations = cleanAnns;
+          }
+
+          if (payload.stage === "brainstorm" && payload.body) {
+            const groupOpts = new Map();
+            for (const g of payload.body.decision_groups || []) {
+              groupOpts.set(g.id, {
+                mode: g.selection_mode,
+                opts: new Set((g.options || []).map((o) => o.id)),
+              });
+            }
+            if (isPlainObject(d.selections)) {
+              const cleanSel = {};
+              for (const [gid, vals] of Object.entries(d.selections)) {
+                const meta = groupOpts.get(gid);
+                if (!meta || !Array.isArray(vals)) continue;
+                const deduped = [];
+                for (const oid of vals) {
+                  if (typeof oid === "string" && meta.opts.has(oid) && !deduped.includes(oid)) {
+                    deduped.push(oid);
+                  }
+                }
+                cleanSel[gid] = meta.mode === "single" ? deduped.slice(0, 1) : deduped;
+              }
+              state.selections = cleanSel;
+            }
+            const validQIds = new Set((payload.body.open_questions || []).map((q) => q.id));
+            if (isPlainObject(d.question_answers)) {
+              const cleanQs = {};
+              for (const [qid, ans] of Object.entries(d.question_answers)) {
+                if (validQIds.has(qid) && typeof ans === "string") cleanQs[qid] = ans;
+              }
+              state.question_answers = cleanQs;
+            }
           }
         } catch (_) {}
       }
@@ -1403,13 +1462,18 @@
             });
             gCard.appendChild(
               el("div", { className: "gate-box", style: "margin-top:0;" },
-                el("div", null,
-                  el("span", { className: "pill pill-mono", style: "margin-right:8px;", text: g.id }),
+                el("div", { className: "card-title-row" },
+                  el("span", { className: "pill pill-mono", text: g.id }),
+                  diffBadge(g.id),
                   el("code", { text: g.command }),
                 ),
                 copyBtn,
               )
             );
+            const gDiff = renderFieldDiffDrawer(g.id);
+            if (gDiff) gCard.appendChild(gDiff);
+            const gRes = renderResolutionCallout(g.id);
+            if (gRes) gCard.appendChild(gRes);
             gCard.appendChild(renderAnnotationBar(g.id));
             container.appendChild(gCard);
           }
@@ -1436,7 +1500,7 @@
         } catch (_) {}
       }
 
-      // Progressive Mermaid CDN loader with strict timeout & offline fallback.
+      // Progressive Mermaid CDN loader with pinned SRI, strict timeout & offline fallback.
       let mermaidLoadPromise = null;
       function loadMermaidWithTimeout() {
         if (window.mermaid) return Promise.resolve(window.mermaid);
@@ -1445,6 +1509,7 @@
         const scriptPromise = new Promise((resolve, reject) => {
           const script = document.createElement("script");
           script.src = MERMAID_URL;
+          script.integrity = MERMAID_SRI;
           script.crossOrigin = "anonymous";
           script.async = true;
           script.onload = () => (window.mermaid ? resolve(window.mermaid) : reject(new Error("mermaid unavailable")));

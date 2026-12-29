@@ -36,6 +36,7 @@
     },
     "selections": {
       "type": "object",
+      "propertyNames": { "$ref": "#/$defs/blockId" },
       "additionalProperties": {
         "type": "array",
         "items": { "$ref": "#/$defs/blockId" }
@@ -43,6 +44,7 @@
     },
     "question_answers": {
       "type": "object",
+      "propertyNames": { "$ref": "#/$defs/blockId" },
       "additionalProperties": { "type": "string" }
     },
     "annotations": {

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 import threading
 from pathlib import Path
@@ -16,7 +17,7 @@ from vizreview.errors import PayloadInputError, StorageError, parse_strict_json
 if TYPE_CHECKING:
     from vizreview.types import RuntimeState, SessionSummary
 
-ROUND_PAYLOAD_RE = re.compile(r"^r([1-9][0-9]*)\.payload\.json$")
+ROUND_PAYLOAD_RE = re.compile(r"^r([1-9][0-9]*)\.payload\.json\Z")
 
 
 def parse_round_filename(path: Path) -> int | None:
@@ -61,7 +62,7 @@ def read_json_strict(path: Path) -> Any:
     return parse_strict_json(raw)
 
 
-def write_json_atomic(path: Path, data: Any) -> None:
+def write_json_atomic(path: Path, data: Any, *, file_mode: int | None = None) -> None:
     """Atomically write deterministic UTF-8 JSON (indent=2, trailing newline, fsync + replace)."""
     try:
         serialized = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
@@ -72,10 +73,18 @@ def write_json_atomic(path: Path, data: Any) -> None:
     tmp_path = parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
         parent.mkdir(parents=True, exist_ok=True)
-        with open(tmp_path, "w", encoding="utf-8") as fh:
-            fh.write(serialized)
-            fh.flush()
-            os.fsync(fh.fileno())
+        if file_mode is not None:
+            fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, file_mode)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(serialized)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp_path, file_mode)
+        else:
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                fh.write(serialized)
+                fh.flush()
+                os.fsync(fh.fileno())
         os.replace(tmp_path, path)
     except OSError as exc:
         try:
@@ -100,6 +109,30 @@ def runtime_dir() -> Path:
     return Path(tempfile.gettempdir()) / "vizreview"
 
 
+def _ensure_private_runtime_dir() -> Path:
+    """Create or verify runtime_dir() as a non-symlink 0o700 directory owned by current UID."""
+    rdir = runtime_dir()
+    try:
+        if rdir.exists() or rdir.is_symlink():
+            st = os.lstat(rdir)
+            if stat.S_ISLNK(st.st_mode):
+                raise StorageError(f"Runtime directory '{rdir}' must not be a symlink")
+            if not stat.S_ISDIR(st.st_mode):
+                raise StorageError(f"Runtime path '{rdir}' is not a directory")
+            if hasattr(os, "getuid") and st.st_uid != os.getuid():
+                raise StorageError(f"Runtime directory '{rdir}' is not owned by current user")
+            if stat.S_IMODE(st.st_mode) != 0o700:
+                os.chmod(rdir, 0o700)
+        else:
+            os.mkdir(rdir, 0o700)
+            os.chmod(rdir, 0o700)
+    except StorageError:
+        raise
+    except OSError as exc:
+        raise StorageError(f"Cannot prepare runtime directory '{rdir}': {exc}") from exc
+    return rdir
+
+
 def runtime_key(payload_path: Path) -> str:
     """Deterministic SHA-256 key for a resolved payload path."""
     real = os.path.realpath(payload_path)
@@ -115,8 +148,9 @@ def runtime_log_path(payload_path: Path) -> Path:
 
 
 def write_runtime_dict(payload_path: Path, data: dict[str, Any]) -> Path:
+    _ensure_private_runtime_dir()
     target = runtime_state_path(payload_path)
-    write_json_atomic(target, data)
+    write_json_atomic(target, data, file_mode=0o600)
     return target
 
 
@@ -139,8 +173,12 @@ def read_runtime_state(payload_path: Path) -> RuntimeState | None:
         return None
 
 
-def remove_runtime_state(payload_path: Path) -> None:
+def remove_runtime_state(payload_path: Path, *, expected_pid: int | None = None) -> None:
     target = runtime_state_path(payload_path)
+    if expected_pid is not None:
+        current = read_runtime_state(payload_path)
+        if current is None or current.pid != expected_pid:
+            return
     try:
         target.unlink()
     except FileNotFoundError:

@@ -174,3 +174,59 @@ class TestFeedbackValidation:
         with pytest.raises(SchemaValidationError) as exc_info:
             validate_feedback(fb)
         assert any(i.code == "unknown_field" for i in exc_info.value.issues)
+
+    def test_rejects_trailing_newline_in_block_id_and_timestamp(self) -> None:
+        arch = _load("valid/architecture.payload.json")
+        arch["body"]["components"][0]["id"] = "comp-session-store\n"
+        with pytest.raises(SchemaValidationError) as exc_info:
+            validate_payload(arch)
+        assert any(i.code == "invalid_id" for i in exc_info.value.issues)
+
+        fb = _load("valid/feedback.json")
+        fb["submitted_at"] = "2026-12-29T07:45:12Z\n"
+        with pytest.raises(SchemaValidationError) as exc_info:
+            validate_feedback(fb)
+        assert any(i.code == "invalid_timestamp" for i in exc_info.value.issues)
+
+    def test_rejects_selections_and_answers_on_non_brainstorm_stage(self) -> None:
+        arch = _load("valid/architecture.payload.json")
+        fb = {
+            "schema_version": "1.0",
+            "review_id": arch["review_id"],
+            "round": arch["round"],
+            "decision": "approve",
+            "submitted_at": "2026-12-29T08:00:00Z",
+            "selections": {"dg-fake": ["opt-fake"]},
+            "question_answers": {"q-fake": "nope"},
+            "annotations": [],
+            "global_comment": "",
+        }
+        with pytest.raises(SchemaValidationError) as exc_info:
+            validate_feedback(fb, payload=arch)
+        codes = {i.code for i in exc_info.value.issues}
+        assert "unexpected_selection" in codes
+        assert "unexpected_question_answer" in codes
+
+    def test_rejects_duplicate_selection_options_and_duplicate_annotations(self) -> None:
+        bs = _load("valid/brainstorm.payload.json")
+        bs["body"]["decision_groups"][0]["selection_mode"] = "multi"
+        fb = _load("valid/feedback.json")
+        fb["selections"]["dg-token-strategy"] = ["opt-jwt-sqlite", "opt-jwt-sqlite"]
+        fb["annotations"].append(
+            {"block_id": "opt-jwt-sqlite", "status": "approve", "comment": "duplicate"}
+        )
+        with pytest.raises(SchemaValidationError) as exc_info:
+            validate_feedback(fb, payload=bs)
+        codes = {i.code for i in exc_info.value.issues}
+        assert "duplicate_selection" in codes
+        assert "duplicate_annotation" in codes
+
+    def test_feedback_json_schema_has_property_names(self) -> None:
+        schema_path = Path(__file__).resolve().parents[2] / "schemas/feedback.v1.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        assert schema["properties"]["selections"].get("propertyNames") == {
+            "$ref": "#/$defs/blockId"
+        }
+        assert schema["properties"]["question_answers"].get("propertyNames") == {
+            "$ref": "#/$defs/blockId"
+        }
