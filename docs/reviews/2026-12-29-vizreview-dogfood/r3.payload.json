@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-vizreview-dogfood",
+  "round": 3,
+  "stage": "plan",
+  "title": "vizreview v1 Delivery Waves",
+  "summary": "Six structured waves from contracts and zero-dep core engines to UI shell, black-box parity suite, and companion skill.",
+  "git_context": {
+    "branch": "feat/vizreview-v1",
+    "base_sha": "3452b45"
+  },
+  "body": {
+    "waves": [
+      {
+        "id": "wave-0",
+        "title": "Wave 0: Foundation, Schemas & Types",
+        "parallel": false,
+        "tasks": [
+          {
+            "id": "task-w0",
+            "title": "Scaffold package, JSON schemas, fixtures, and types",
+            "depends_on": [],
+            "files": [
+              "pyproject.toml",
+              "Makefile",
+              "schemas/payload.v1.schema.json",
+              "schemas/feedback.v1.schema.json",
+              "src/vizreview/types.py",
+              "src/vizreview/errors.py"
+            ],
+            "verification_gate": "make lint && make typecheck && make check-deps",
+            "estimate": "S",
+            "details": "Establish immutable v1 contracts and stdlib-only AST gate."
+          }
+        ]
+      },
+      {
+        "id": "wave-1",
+        "title": "Wave 1-3: Core Engines, Worker, CLI & UI Shell",
+        "parallel": true,
+        "tasks": [
+          {
+            "id": "task-w1-w2",
+            "title": "Implement validator, atomic storage, hooks, HTTP worker, and CLI",
+            "depends_on": [
+              "task-w0"
+            ],
+            "files": [
+              "src/vizreview/schema.py",
+              "src/vizreview/storage.py",
+              "src/vizreview/platform_hooks.py",
+              "src/vizreview/server.py",
+              "src/vizreview/cli.py"
+            ],
+            "verification_gate": "make test",
+            "estimate": "M",
+            "details": "Strict v1 validation, Kahn cycle check, Host/Origin/CSRF/CSP guards, hybrid detach."
+          },
+          {
+            "id": "task-w3",
+            "title": "Build single-file interactive ui/index.html",
+            "depends_on": [
+              "task-w0"
+            ],
+            "files": [
+              "src/vizreview/ui/index.html"
+            ],
+            "verification_gate": "pytest tests/unit -q",
+            "estimate": "M",
+            "details": "Render brainstorm/architecture/plan views, r1->r2 diffing, offline Mermaid fallback."
+          }
+        ]
+      },
+      {
+        "id": "wave-4",
+        "title": "Wave 4-5: Black-Box Parity Suite, Skill & Dogfooding",
+        "parallel": false,
+        "tasks": [
+          {
+            "id": "task-w4-w5",
+            "title": "Verify E2E lifecycle, perf budgets, companion skill, and dogfooding",
+            "depends_on": [
+              "task-w1-w2",
+              "task-w3"
+            ],
+            "files": [
+              "tests/contract/test_e2e_lifecycle.py",
+              "tests/contract/test_perf_budgets.py",
+              "skills/visualized-review/SKILL.md",
+              "README.md",
+              "CHANGELOG.md"
+            ],
+            "verification_gate": "make check",
+            "estimate": "S",
+            "details": "Certify <80ms cold start, <25MB RSS, and clean zero-dep venv install."
+          }
+        ]
+      }
+    ],
+    "global_gates": [
+      {
+        "id": "gate-all",
+        "command": "make check"
+      }
+    ]
+  }
+}

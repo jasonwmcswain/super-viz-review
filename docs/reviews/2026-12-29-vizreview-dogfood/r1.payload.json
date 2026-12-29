@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-vizreview-dogfood",
+  "round": 1,
+  "stage": "brainstorm",
+  "title": "Visual Agent Feedback Architecture",
+  "summary": "Select the primary transport and implementation stack for visual superpowers review loops.",
+  "git_context": {
+    "branch": "feat/vizreview-v1",
+    "base_sha": "3452b45"
+  },
+  "body": {
+    "problem_statement": "Long Markdown brainstorm, architecture, and plan reviews in chat waste round-trips and lack structured block-level annotations.",
+    "constraints": [
+      "Zero external runtime dependencies in Python v1",
+      "Works identically across terminal Claude Code and Cursor",
+      "Clean 1:1 drop-in rewrite path to Go later"
+    ],
+    "decision_groups": [
+      {
+        "id": "dg-host-arch",
+        "title": "Primary Host Architecture",
+        "selection_mode": "single",
+        "options": [
+          {
+            "id": "opt-ephemeral-cli",
+            "title": "Option C: Ephemeral CLI (vizreview)",
+            "summary": "Agent writes structured JSON and invokes vizreview open with hybrid timeout detach.",
+            "recommended": true,
+            "effort": "low",
+            "pros": [
+              "0 MB idle RAM between reviews",
+              "Works in every agent with a shell tool",
+              "1:1 drop-in Go binary parity"
+            ],
+            "cons": [
+              "Requires pre-detached worker to avoid shell timeout hangs"
+            ],
+            "tradeoffs": {
+              "idle_ram": "0 MB",
+              "host_support": "Universal",
+              "go_parity": "1:1 drop-in"
+            }
+          },
+          {
+            "id": "opt-mcp-apps",
+            "title": "Option D: MCP Apps (ui://)",
+            "summary": "Render sandboxed HTML iframes inline inside MCP Apps hosts.",
+            "recommended": false,
+            "effort": "high",
+            "pros": [
+              "Inline in chat where supported"
+            ],
+            "cons": [
+              "Not rendered in terminal Claude Code",
+              "Requires non-stdlib MCP SDK"
+            ],
+            "tradeoffs": {
+              "idle_ram": "40-65 MB",
+              "host_support": "Partial",
+              "go_parity": "Complex"
+            }
+          }
+        ]
+      }
+    ],
+    "open_questions": [
+      {
+        "id": "q-storage-location",
+        "prompt": "Where should committed review payloads and feedback live?",
+        "default_answer": "docs/reviews/"
+      }
+    ]
+  }
+}

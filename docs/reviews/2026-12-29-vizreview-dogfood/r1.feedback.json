@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-vizreview-dogfood",
+  "round": 1,
+  "decision": "approve",
+  "submitted_at": "2026-12-29T08:24:34Z",
+  "selections": {
+    "dg-host-arch": [
+      "opt-ephemeral-cli"
+    ]
+  },
+  "question_answers": {
+    "q-storage-location": "docs/reviews/"
+  },
+  "annotations": [],
+  "global_comment": "Proceeding with Option C ephemeral CLI in Python stdlib."
+}

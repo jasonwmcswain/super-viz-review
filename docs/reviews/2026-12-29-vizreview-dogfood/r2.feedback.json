@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-vizreview-dogfood",
+  "round": 2,
+  "decision": "approve",
+  "submitted_at": "2026-12-29T08:24:36Z",
+  "selections": {},
+  "question_answers": {},
+  "annotations": [],
+  "global_comment": "Architecture baseline/delta and offline Mermaid fallback verified."
+}

@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0",
+  "review_id": "2026-12-29-vizreview-dogfood",
+  "round": 2,
+  "stage": "architecture",
+  "title": "vizreview v1 Architecture (Baseline vs. Delta)",
+  "summary": "Zero-dependency Python stdlib ephemeral CLI with pre-detached ThreadingHTTPServer worker and single-file HTML shell.",
+  "git_context": {
+    "branch": "feat/vizreview-v1",
+    "base_sha": "3452b45"
+  },
+  "resolutions": [
+    {
+      "prior_block_id": "dg-host-arch",
+      "action": "accepted",
+      "note": "Selected Option C (Ephemeral CLI) with strict CLI/JSON boundary for Go v2 parity."
+    }
+  ],
+  "body": {
+    "diagrams": [
+      {
+        "id": "diag-lifecycle",
+        "title": "Hybrid Pre-Detached Worker Lifecycle",
+        "format": "mermaid",
+        "source": "flowchart LR\n  Agent --> CLI[vizreview open]\n  CLI -->|pre-detached| Worker[vizreview _serve]\n  Worker --> Browser[ui/index.html]\n  Browser -->|POST /api/submit| Feedback[(rN.feedback.json)]",
+        "fallback_summary": "Agent -> vizreview open -> spawns detached _serve worker -> serves ui/index.html -> atomic write to rN.feedback.json"
+      }
+    ],
+    "components": [
+      {
+        "id": "comp-cli-worker",
+        "name": "CLI & Detached HTTP Worker",
+        "change_type": "added",
+        "baseline": "No visual review CLI; all approvals occur as chat prose.",
+        "delta": "Pre-detached ThreadingHTTPServer bound to 127.0.0.1:0 with Host/Origin/CSRF/CSP-nonce guards and hybrid timeout detach.",
+        "files": [
+          {
+            "path": "src/vizreview/cli.py",
+            "change": "added"
+          },
+          {
+            "path": "src/vizreview/server.py",
+            "change": "added"
+          },
+          {
+            "path": "src/vizreview/storage.py",
+            "change": "added"
+          }
+        ],
+        "risks": [
+          "Subprocess pipe inheritance hangs if worker inherits stdout/stderr (mitigated with DEVNULL + close_fds + start_new_session)"
+        ]
+      },
+      {
+        "id": "comp-ui-shell",
+        "name": "Single-File Visual UI Shell",
+        "change_type": "added",
+        "baseline": "No interactive browser reviewer.",
+        "delta": "Zero-build ui/index.html rendering brainstorm, architecture, and plan views with semantic r1->r2 diffing and offline Mermaid fallback.",
+        "files": [
+          {
+            "path": "src/vizreview/ui/index.html",
+            "change": "added"
+          }
+        ],
+        "risks": []
+      }
+    ],
+    "invariants": [
+      {
+        "id": "inv-zero-deps",
+        "description": "src/vizreview imports exclusively Python 3.11+ standard library modules."
+      },
+      {
+        "id": "inv-immutable-rounds",
+        "description": "Once r<N>.feedback.json exists, r<N>.payload.json is immutable."
+      }
+    ]
+  }
+}
