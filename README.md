@@ -17,11 +17,12 @@ Zero-dependency Python 3.11+ ephemeral CLI that turns `superpowers`-style **brai
 ## Installation
 
 ```bash
-# With uv (recommended)
-uv tool install .
+# Install the CLI from GitHub with uv (recommended)
+uv tool install git+https://github.com/jasonwmcswain/super-viz-review
 
-# Or with pipx
-pipx install .
+# Or from a local checkout
+uv tool install .
+# pipx install .
 
 # Verify installation
 vizreview --version
@@ -74,9 +75,31 @@ Key flags on `vizreview open`: `--timeout <sec>` (default `180`), `--idle-ttl <s
 | `Cmd+Enter` / `Ctrl+Enter` | Submit review |
 | `?` | Toggle keyboard shortcuts dialog |
 
-## Companion Skill Installation (Claude Code / Cursor)
+## Companion Skill Installation (Cursor & Claude Code)
 
-`skills/visualized-review/SKILL.md` pairs with `superpowers` without forking it. Copy or symlink it into your agent's skills directory:
+`skills/visualized-review/SKILL.md` pairs with `superpowers` without forking it and is packaged for the open `npx skills` CLI (installs both `SKILL.md` and its bundled `references/payload.v1.schema.json`).
+
+```bash
+# Inspect available skills in this repository
+npx skills add jasonwmcswain/super-viz-review --list
+
+# Cursor (project-level)
+npx skills add jasonwmcswain/super-viz-review -a cursor -y
+
+# Cursor (global / user-level across all projects)
+npx skills add jasonwmcswain/super-viz-review -a cursor -g -y
+
+# Claude Code (project-level)
+npx skills add jasonwmcswain/super-viz-review -a claude-code -y
+
+# Claude Code (global / user-level across all projects)
+npx skills add jasonwmcswain/super-viz-review -a claude-code -g -y
+
+# Both Cursor and Claude Code at once (global)
+npx skills add jasonwmcswain/super-viz-review --skill visualized-review -a cursor claude-code -g -y
+```
+
+### Manual Symlink (Local Checkout)
 
 ```bash
 # Claude Code (personal skills)

@@ -43,7 +43,7 @@ docs/reviews/
 
 ## Step 3: Author Compact Structured JSON (`schema_version: "1.0"`)
 
-Do **not** generate raw HTML/CSS/JS. Emit compact structured JSON matching `schemas/payload.v1.schema.json`:
+Do **not** generate raw HTML/CSS/JS. Emit compact structured JSON matching [references/payload.v1.schema.json](references/payload.v1.schema.json):
 
 - Top-level fields: `schema_version` (`"1.0"`), `review_id`, `round` (integer >= 1), `stage` (`"brainstorm" | "architecture" | "plan"`), `title`, `summary`, optional `git_context` (`branch`, `base_sha`), optional `resolutions[]`, and `body`.
 - **Stable Block IDs:** Every interactive block (`decision_groups[].id`, `options[].id`, `open_questions[].id`, `diagrams[].id`, `components[].id`, `invariants[].id`, `waves[].id`, `tasks[].id`, `global_gates[].id`) must match `^[a-z0-9][a-z0-9_-]{1,63}$` and be unique across the payload.

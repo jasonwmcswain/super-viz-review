@@ -230,3 +230,15 @@ class TestFeedbackValidation:
         assert schema["properties"]["question_answers"].get("propertyNames") == {
             "$ref": "#/$defs/blockId"
         }
+
+    def test_companion_skill_metadata_and_bundled_schema(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        skill_dir = repo_root / "skills/visualized-review"
+        skill_md = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+        assert skill_md.startswith("---\n")
+        frontmatter = skill_md.split("---\n", 2)[1]
+        assert "name: visualized-review\n" in frontmatter
+        assert "description:" in frontmatter
+        bundled = (skill_dir / "references/payload.v1.schema.json").read_text(encoding="utf-8")
+        canonical = (repo_root / "schemas/payload.v1.schema.json").read_text(encoding="utf-8")
+        assert bundled == canonical

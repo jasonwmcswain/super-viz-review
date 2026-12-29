@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vizreview.dev/schemas/payload.v1.schema.json",
+  "title": "ReviewPayload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "review_id",
+    "round",
+    "stage",
+    "title",
+    "summary",
+    "body"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "review_id": {
+      "$ref": "#/$defs/blockId"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stage": {
+      "type": "string",
+      "enum": ["brainstorm", "architecture", "plan"]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "summary": {
+      "type": "string"
+    },
+    "git_context": {
+      "$ref": "#/$defs/gitContext"
+    },
+    "resolutions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/resolution"
+      }
+    },
+    "body": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "stage": { "const": "brainstorm" } },
+        "required": ["stage"]
+      },
+      "then": {
+        "properties": { "body": { "$ref": "#/$defs/brainstormBody" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "stage": { "const": "architecture" } },
+        "required": ["stage"]
+      },
+      "then": {
+        "properties": { "body": { "$ref": "#/$defs/architectureBody" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "stage": { "const": "plan" } },
+        "required": ["stage"]
+      },
+      "then": {
+        "properties": { "body": { "$ref": "#/$defs/planBody" } }
+      }
+    }
+  ],
+  "$defs": {
+    "blockId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "gitContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch", "base_sha"],
+      "properties": {
+        "branch": { "type": "string", "minLength": 1 },
+        "base_sha": { "type": "string", "minLength": 1 }
+      }
+    },
+    "resolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prior_block_id", "action", "note"],
+      "properties": {
+        "prior_block_id": { "$ref": "#/$defs/blockId" },
+        "action": {
+          "type": "string",
+          "enum": ["accepted", "adapted", "pushed_back"]
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "brainstormBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["problem_statement", "constraints", "decision_groups"],
+      "properties": {
+        "problem_statement": { "type": "string", "minLength": 1 },
+        "constraints": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "decision_groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "selection_mode", "options"],
+            "properties": {
+              "id": { "$ref": "#/$defs/blockId" },
+              "title": { "type": "string", "minLength": 1 },
+              "selection_mode": {
+                "type": "string",
+                "enum": ["single", "multi"]
+              },
+              "options": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "title", "summary", "pros", "cons"],
+                  "properties": {
+                    "id": { "$ref": "#/$defs/blockId" },
+                    "title": { "type": "string", "minLength": 1 },
+                    "summary": { "type": "string" },
+                    "recommended": { "type": "boolean" },
+                    "effort": {
+                      "type": "string",
+                      "enum": ["low", "medium", "high"]
+                    },
+                    "pros": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    },
+                    "cons": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    },
+                    "tradeoffs": {
+                      "type": "object",
+                      "additionalProperties": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "open_questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "prompt"],
+            "properties": {
+              "id": { "$ref": "#/$defs/blockId" },
+              "prompt": { "type": "string", "minLength": 1 },
+              "default_answer": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "architectureBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["components"],
+      "properties": {
+        "diagrams": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "format", "source", "fallback_summary"],
+            "properties": {
+              "id": { "$ref": "#/$defs/blockId" },
+              "title": { "type": "string", "minLength": 1 },
+              "format": { "const": "mermaid" },
+              "source": { "type": "string", "minLength": 1 },
+              "fallback_summary": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "components": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "change_type", "baseline", "delta", "files"],
+            "properties": {
+              "id": { "$ref": "#/$defs/blockId" },
+              "name": { "type": "string", "minLength": 1 },
+              "change_type": {
+                "type": "string",
+                "enum": ["unchanged", "modified", "added", "removed"]
+              },
+              "baseline": { "type": "string" },
+              "delta": { "type": "string" },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["path", "change"],
+                  "properties": {
+                    "path": { "type": "string", "minLength": 1 },
+                    "change": {
+                      "type": "string",
+                      "enum": ["unchanged", "modified", "added", "removed"]
+                    }
+                  }
+                }
+              },
+              "risks": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "invariants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "description"],
+            "properties": {
+              "id": { "$ref": "#/$defs/blockId" },
+              "description": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "planBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["waves"],
+      "properties": {
+        "waves": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "parallel", "tasks"],
+            "properties": {
+              "id": { "$ref": "#/$defs/blockId" },
+              "title": { "type": "string", "minLength": 1 },
+              "parallel": { "type": "boolean" },
+              "tasks": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "depends_on",
+                    "files",
+                    "verification_gate",
+                    "estimate",
+                    "details"
+                  ],
+                  "properties": {
+                    "id": { "$ref": "#/$defs/blockId" },
+                    "title": { "type": "string", "minLength": 1 },
+                    "depends_on": {
+                      "type": "array",
+                      "items": { "$ref": "#/$defs/blockId" }
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1 }
+                    },
+                    "verification_gate": { "type": "string", "minLength": 1 },
+                    "estimate": {
+                      "type": "string",
+                      "enum": ["XS", "S", "M", "L", "XL"]
+                    },
+                    "details": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "global_gates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "command"],
+            "properties": {
+              "id": { "$ref": "#/$defs/blockId" },
+              "command": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}
