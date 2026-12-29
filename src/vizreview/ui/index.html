@@ -4,11 +4,1761 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>vizreview</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-border: #93c5fd;
+      --green: #15803d;
+      --green-bg: #dcfce7;
+      --green-border: #86efac;
+      --amber: #b45309;
+      --amber-bg: #fef3c7;
+      --amber-border: #fcd34d;
+      --red: #b91c1c;
+      --red-bg: #fee2e2;
+      --red-border: #fca5a5;
+      --purple: #6d28d9;
+      --purple-bg: #ede9fe;
+      --purple-border: #c4b5fd;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.35);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --text: #f1f5f9;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --accent: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --accent-border: #1d4ed8;
+      --green: #4ade80;
+      --green-bg: rgba(22, 163, 74, 0.16);
+      --green-border: #166534;
+      --amber: #fbbf24;
+      --amber-bg: rgba(217, 119, 6, 0.16);
+      --amber-border: #92400e;
+      --red: #f87171;
+      --red-bg: rgba(220, 38, 38, 0.16);
+      --red-border: #991b1b;
+      --purple: #a78bfa;
+      --purple-bg: rgba(124, 58, 237, 0.16);
+      --purple-border: #5b21b6;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.4);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 180px;
+    }
+
+    code, pre { font-family: var(--mono); font-size: 0.875rem; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand { font-weight: 700; font-size: 0.95rem; letter-spacing: -0.01em; color: var(--accent); }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 24px; }
+
+    .banner {
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .banner-info { background: var(--accent-soft); border-color: var(--accent-border); }
+    .banner-success { background: var(--green-bg); border-color: var(--green-border); color: var(--green); font-weight: 600; }
+    .banner-error { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+
+    .header-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+    .header-card h1 { margin: 0 0 8px 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+    .header-card p { margin: 0; color: var(--text-muted); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .pill-stage { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+    .pill-added, .pill-approve { background: var(--green-bg); border-color: var(--green-border); color: var(--green); }
+    .pill-modified, .pill-revise { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
+    .pill-removed, .pill-reject { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+    .pill-question, .pill-purple { background: var(--purple-bg); border-color: var(--purple-border); color: var(--purple); }
+    .pill-unchanged { background: var(--surface-alt); color: var(--text-subtle); }
+    .pill-mono { font-family: var(--mono); font-weight: 500; }
+
+    .btn {
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-alt); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+    .btn-sm { font-size: 0.76rem; padding: 4px 9px; }
+    .btn-active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    .section-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 24px 0 12px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+      transition: box-shadow 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+    .card.is-focused { box-shadow: var(--focus-ring); border-color: var(--accent); }
+    .card.is-dimmed { opacity: 0.42; }
+    .card.is-hidden-by-filter { display: none; }
+    .card.is-selected { border-color: var(--accent); background: linear-gradient(0deg, var(--accent-soft), var(--surface) 40%); }
+    .card.flash-target { animation: flashPulse 1.1s ease; }
+
+    @keyframes flashPulse {
+      0% { box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.55); }
+      100% { box-shadow: var(--shadow); }
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .card-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-weight: 700; font-size: 1rem; margin: 0; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .option-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+
+    .box-subtle {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .box-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-subtle);
+      margin-bottom: 4px;
+    }
+
+    ul.compact { margin: 4px 0 0 0; padding-left: 18px; }
+    ul.compact li { margin-bottom: 3px; font-size: 0.9rem; }
+
+    table.tradeoffs {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.85rem;
+    }
+    table.tradeoffs th, table.tradeoffs td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    table.tradeoffs th { color: var(--text-subtle); font-weight: 600; width: 40%; }
+
+    .file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .dep-btn {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent);
+      cursor: pointer;
+    }
+
+    .gate-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 10px;
+    }
+    .gate-box code { word-break: break-all; }
+
+    .mermaid-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      background: var(--surface-alt);
+      margin-bottom: 10px;
+    }
+    .mermaid-render {
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .mermaid-render svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+
+    .diff-details {
+      margin: 10px 0;
+      border: 1px solid var(--amber-border);
+      background: var(--amber-bg);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+    }
+    .diff-details summary { cursor: pointer; font-weight: 600; color: var(--amber); }
+    .diff-row {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .diff-old { color: var(--red); font-family: var(--mono); font-size: 0.8rem; white-space: pre-wrap; }
+    .diff-new { color: var(--green); font-family: var(--mono); font-size: 0.8rem; white-space: pre-wrap; }
+
+    .resolution-callout {
+      margin: 10px 0;
+      border: 1px solid var(--purple-border);
+      background: var(--purple-bg);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.86rem;
+    }
+    .resolution-callout-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+
+    .ann-bar {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ann-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ann-drawer { margin-top: 8px; width: 100%; }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+    }
+    textarea:focus, input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: var(--focus-ring);
+    }
+
+    .action-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-top: 1px solid var(--border-strong);
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+      padding: 12px 24px;
+    }
+    .action-bar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 14px;
+      align-items: center;
+    }
+    @media (max-width: 780px) {
+      .action-bar-inner { grid-template-columns: 1fr; }
+    }
+
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .segmented button {
+      border: none;
+      border-right: 1px solid var(--border-strong);
+      border-radius: 0;
+      padding: 7px 12px;
+      background: var(--surface);
+      color: var(--text-muted);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .segmented button:last-child { border-right: none; }
+    .segmented button[data-decision="approve"].active { background: var(--green-bg); color: var(--green); }
+    .segmented button[data-decision="revise"].active { background: var(--amber-bg); color: var(--amber); }
+    .segmented button[data-decision="reject"].active { background: var(--red-bg); color: var(--red); }
+
+    .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+
+    dialog.shortcuts-dialog {
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 20px 24px;
+      max-width: 420px;
+      width: 90%;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    }
+    dialog.shortcuts-dialog::backdrop { background: rgba(15, 23, 42, 0.5); }
+    kbd {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-alt);
+    }
+    .shortcut-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+  </style>
 </head>
 <body>
-  <div id="app">Loading review...</div>
+  <header class="topbar">
+    <div class="topbar-left" id="topbar-meta">
+      <span class="brand">vizreview</span>
+    </div>
+    <div class="topbar-right">
+      <button type="button" class="btn btn-sm" id="btn-diff-filter" hidden>Changed / Unresolved Only (d)</button>
+      <button type="button" class="btn btn-sm" id="btn-theme">Theme</button>
+      <button type="button" class="btn btn-sm" id="btn-shortcuts" aria-label="Keyboard shortcuts">?</button>
+    </div>
+  </header>
+
+  <main class="container" id="app">
+    <div class="card">Loading review payload...</div>
+  </main>
+
+  <footer class="action-bar" id="action-bar" hidden>
+    <div class="action-bar-inner">
+      <div>
+        <div class="segmented" role="group" aria-label="Overall decision" id="decision-group">
+          <button type="button" data-decision="approve">Approve</button>
+          <button type="button" data-decision="revise">Revise</button>
+          <button type="button" data-decision="reject">Reject</button>
+        </div>
+        <div class="counts" id="annotation-counts"></div>
+      </div>
+      <div>
+        <textarea id="global-comment" rows="2" placeholder="Overall summary note for the agent (optional)..."></textarea>
+      </div>
+      <div>
+        <button type="button" class="btn btn-primary" id="btn-submit">Submit Review</button>
+      </div>
+    </div>
+  </footer>
+
+  <dialog class="shortcuts-dialog" id="shortcuts-dialog">
+    <h3 style="margin-top:0;">Keyboard Shortcuts</h3>
+    <div class="shortcut-row"><span>Next block</span><span><kbd>j</kbd></span></div>
+    <div class="shortcut-row"><span>Previous block</span><span><kbd>k</kbd></span></div>
+    <div class="shortcut-row"><span>Approve focused block</span><span><kbd>a</kbd></span></div>
+    <div class="shortcut-row"><span>Revise / comment focused block</span><span><kbd>r</kbd></span></div>
+    <div class="shortcut-row"><span>Toggle changed / unresolved filter</span><span><kbd>d</kbd></span></div>
+    <div class="shortcut-row"><span>Submit review</span><span><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Enter</kbd></span></div>
+    <div class="shortcut-row"><span>Toggle this dialog</span><span><kbd>?</kbd></span></div>
+    <div style="margin-top:14px;text-align:right;">
+      <button type="button" class="btn btn-sm" id="btn-close-shortcuts">Close</button>
+    </div>
+  </dialog>
+
   <script nonce="__CSP_NONCE__">
-    window.__VIZREVIEW_PLACEHOLDER__ = true;
+    (() => {
+      "use strict";
+
+      // Extract token into closure memory and scrub from URL bar immediately.
+      const urlParams = new URLSearchParams(window.location.search);
+      const AUTH_TOKEN = urlParams.get("token") || "";
+      if (urlParams.has("token")) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+
+      // 15-line transport shim ready for Option C (fetch), Option D (MCP App), Option E (VS Code).
+      const ReviewBridge = {
+        async load() {
+          if (window.__VSCODE__ && window.__VSCODE__.load) return window.__VSCODE__.load();
+          if (window.__MCP_APP__ && window.__MCP_APP__.load) return window.__MCP_APP__.load();
+          const res = await fetch("/api/review", {
+            headers: { "X-VizReview-Token": AUTH_TOKEN },
+            cache: "no-store",
+          });
+          if (!res.ok) throw new Error(`Failed to load review (${res.status})`);
+          return res.json();
+        },
+        async submit(feedback) {
+          if (window.__VSCODE__) return window.__VSCODE__.postMessage(feedback);
+          if (window.__MCP_APP__) return window.__MCP_APP__.sendMessage(feedback);
+          const res = await fetch("/api/submit", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-VizReview-Token": AUTH_TOKEN,
+            },
+            body: JSON.stringify(feedback),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw Object.assign(new Error(data.error || `Submit failed (${res.status})`), { data, status: res.status });
+          return data;
+        },
+        async heartbeat() {
+          if (window.__VSCODE__ || window.__MCP_APP__) return;
+          await fetch("/api/heartbeat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-VizReview-Token": AUTH_TOKEN },
+            body: "{}",
+          }).catch(() => {});
+        },
+      };
+
+      const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
+      const MERMAID_TIMEOUT_MS = 2500;
+      const HEARTBEAT_MS = 60000;
+
+      const state = {
+        mode: "live",
+        submitted: false,
+        bundle: null,
+        decision: "approve",
+        decisionManual: false,
+        selections: {},
+        question_answers: {},
+        annotations: {}, // block_id -> { status, comment }
+        global_comment: "",
+        changedOnly: false,
+        focusedIndex: -1,
+        diffMap: new Map(), // block_id -> { kind: "new"|"changed"|"unchanged", diffs: [] }
+        removedBlocks: [],
+        priorAnnByBlock: new Map(),
+        resByBlock: new Map(),
+        heartbeatTimer: null,
+      };
+
+      // DOM helper: strictly textContent / safe attribute building, zero innerHTML on agent text.
+      function el(tag, opts, ...children) {
+        const node = document.createElement(tag);
+        if (opts) {
+          for (const [k, v] of Object.entries(opts)) {
+            if (v === undefined || v === null || v === false) continue;
+            if (k === "className") node.className = v;
+            else if (k === "text") node.textContent = String(v);
+            else if (k === "dataset") {
+              for (const [dk, dv] of Object.entries(v)) node.dataset[dk] = String(dv);
+            } else if (k.startsWith("on") && typeof v === "function") {
+              node.addEventListener(k.slice(2).toLowerCase(), v);
+            } else {
+              node.setAttribute(k, v === true ? "" : String(v));
+            }
+          }
+        }
+        for (const ch of children.flat()) {
+          if (ch === undefined || ch === null || ch === false) continue;
+          node.appendChild(typeof ch === "string" ? document.createTextNode(ch) : ch);
+        }
+        return node;
+      }
+
+      // Theme management
+      function initTheme() {
+        const saved = localStorage.getItem("vizreview:theme");
+        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const theme = saved || (prefersDark ? "dark" : "light");
+        applyTheme(theme);
+        document.getElementById("btn-theme").addEventListener("click", () => {
+          const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+          localStorage.setItem("vizreview:theme", next);
+          applyTheme(next);
+        });
+      }
+
+      function applyTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        const btn = document.getElementById("btn-theme");
+        btn.textContent = theme === "dark" ? "Light Mode" : "Dark Mode";
+      }
+
+      function draftKey() {
+        const p = state.bundle && state.bundle.payload;
+        return p ? `vizreview:draft:${p.review_id}:r${p.round}` : null;
+      }
+
+      function saveDraft() {
+        if (state.mode !== "live" || state.submitted) return;
+        const key = draftKey();
+        if (!key) return;
+        try {
+          localStorage.setItem(key, JSON.stringify({
+            decision: state.decision,
+            decisionManual: state.decisionManual,
+            selections: state.selections,
+            question_answers: state.question_answers,
+            annotations: state.annotations,
+            global_comment: state.global_comment,
+          }));
+        } catch (_) {}
+      }
+
+      function loadDraft() {
+        const key = draftKey();
+        if (!key) return;
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return;
+          const d = JSON.parse(raw);
+          if (d && typeof d === "object") {
+            if (d.decision) state.decision = d.decision;
+            if (typeof d.decisionManual === "boolean") state.decisionManual = d.decisionManual;
+            if (d.selections && typeof d.selections === "object") state.selections = d.selections;
+            if (d.question_answers && typeof d.question_answers === "object") state.question_answers = d.question_answers;
+            if (d.annotations && typeof d.annotations === "object") state.annotations = d.annotations;
+            if (typeof d.global_comment === "string") state.global_comment = d.global_comment;
+          }
+        } catch (_) {}
+      }
+
+      function clearDraft() {
+        const key = draftKey();
+        if (!key) return;
+        try { localStorage.removeItem(key); } catch (_) {}
+      }
+
+      function isReadOnly() {
+        return state.mode !== "live" || state.submitted;
+      }
+
+      function extractBlocksMap(payload) {
+        const map = new Map();
+        if (!payload || !payload.body) return map;
+        const body = payload.body;
+        if (payload.stage === "brainstorm") {
+          for (const g of body.decision_groups || []) {
+            map.set(g.id, { type: "decision_group", label: g.title, obj: g });
+            for (const o of g.options || []) map.set(o.id, { type: "option", label: o.title, obj: o });
+          }
+          for (const q of body.open_questions || []) map.set(q.id, { type: "question", label: q.prompt, obj: q });
+        } else if (payload.stage === "architecture") {
+          for (const d of body.diagrams || []) map.set(d.id, { type: "diagram", label: d.title, obj: d });
+          for (const c of body.components || []) map.set(c.id, { type: "component", label: c.name, obj: c });
+          for (const inv of body.invariants || []) map.set(inv.id, { type: "invariant", label: inv.description, obj: inv });
+        } else if (payload.stage === "plan") {
+          for (const w of body.waves || []) {
+            map.set(w.id, { type: "wave", label: w.title, obj: w });
+            for (const t of w.tasks || []) map.set(t.id, { type: "task", label: t.title, obj: t });
+          }
+          for (const g of body.global_gates || []) map.set(g.id, { type: "gate", label: g.command, obj: g });
+        }
+        return map;
+      }
+
+      function computeFieldDiffs(prevObj, currObj) {
+        const keys = new Set([...Object.keys(prevObj || {}), ...Object.keys(currObj || {})]);
+        const diffs = [];
+        for (const k of keys) {
+          if (k === "id" || k === "options" || k === "tasks") continue;
+          const a = JSON.stringify(prevObj[k]);
+          const b = JSON.stringify(currObj[k]);
+          if (a !== b) diffs.push({ field: k, oldVal: prevObj[k], newVal: currObj[k] });
+        }
+        return diffs;
+      }
+
+      function computeDiffs() {
+        const { payload, prev_payload, prev_feedback } = state.bundle;
+        state.diffMap.clear();
+        state.removedBlocks = [];
+        state.priorAnnByBlock.clear();
+        state.resByBlock.clear();
+
+        if (prev_feedback && Array.isArray(prev_feedback.annotations)) {
+          for (const a of prev_feedback.annotations) state.priorAnnByBlock.set(a.block_id, a);
+        }
+        for (const r of payload.resolutions || []) {
+          state.resByBlock.set(r.prior_block_id, r);
+        }
+
+        if (!prev_payload || prev_payload.stage !== payload.stage) return;
+
+        const prevBlocks = extractBlocksMap(prev_payload);
+        const currBlocks = extractBlocksMap(payload);
+
+        for (const [id, entry] of currBlocks.entries()) {
+          if (!prevBlocks.has(id)) {
+            state.diffMap.set(id, { kind: "new", diffs: [] });
+          } else {
+            const diffs = computeFieldDiffs(prevBlocks.get(id).obj, entry.obj);
+            state.diffMap.set(id, { kind: diffs.length > 0 ? "changed" : "unchanged", diffs });
+          }
+        }
+        for (const [id, entry] of prevBlocks.entries()) {
+          if (!currBlocks.has(id)) {
+            state.removedBlocks.push({ id, ...entry });
+          }
+        }
+      }
+
+      function diffBadge(blockId) {
+        const info = state.diffMap.get(blockId);
+        if (!info || info.kind === "unchanged") return null;
+        if (info.kind === "new") return el("span", { className: "pill pill-added", text: "+ NEW" });
+        return el("span", { className: "pill pill-modified", text: "~ CHANGED" });
+      }
+
+      function renderFieldDiffDrawer(blockId) {
+        const info = state.diffMap.get(blockId);
+        if (!info || info.kind !== "changed" || info.diffs.length === 0) return null;
+        const rows = info.diffs.map((d) =>
+          el("div", { className: "diff-row" },
+            el("div", { className: "box-label", text: d.field }),
+            el("div", { className: "diff-old", text: `- ${formatVal(d.oldVal)}` }),
+            el("div", { className: "diff-new", text: `+ ${formatVal(d.newVal)}` }),
+          )
+        );
+        return el("details", { className: "diff-details" },
+          el("summary", { text: `View field changes (${info.diffs.length})` }),
+          ...rows,
+        );
+      }
+
+      function formatVal(v) {
+        if (typeof v === "string") return v;
+        return JSON.stringify(v, null, 2);
+      }
+
+      function renderResolutionCallout(blockId) {
+        const priorAnn = state.priorAnnByBlock.get(blockId);
+        const res = state.resByBlock.get(blockId);
+        const hasActionablePrior = Boolean(priorAnn && (priorAnn.status !== "approve" || priorAnn.comment));
+        if (!hasActionablePrior && !res) return null;
+
+        const headBadges = [
+          el("strong", { text: "Prior Feedback → Agent Resolution" }),
+        ];
+        if (res) {
+          const cls = res.action === "accepted" ? "pill-added" : res.action === "adapted" ? "pill-modified" : "pill-reject";
+          headBadges.push(el("span", { className: `pill ${cls}`, text: res.action }));
+        }
+
+        const controls = !isReadOnly() ? el("div", { style: "display:flex;gap:6px;" },
+          el("button", {
+            type: "button",
+            className: "btn btn-sm",
+            text: "Confirm Resolved",
+            onClick: () => setBlockAnnotation(blockId, "approve", state.annotations[blockId]?.comment || ""),
+          }),
+          el("button", {
+            type: "button",
+            className: "btn btn-sm",
+            text: "Re-open",
+            onClick: () => openReviseOnBlock(blockId),
+          }),
+        ) : null;
+
+        return el("div", { className: "resolution-callout" },
+          el("div", { className: "resolution-callout-head" },
+            el("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap;" }, ...headBadges),
+            controls,
+          ),
+          priorAnn ? el("div", { text: `Your r${state.bundle.prev_payload?.round || "?"} note (${priorAnn.status}): ${priorAnn.comment || "(no comment)"}` }) : null,
+          res ? el("div", { style: "margin-top:4px;font-weight:500;", text: `Agent: ${res.note}` }) : null,
+        );
+      }
+
+      function setBlockAnnotation(blockId, status, comment) {
+        if (isReadOnly()) return;
+        if (status === null) {
+          delete state.annotations[blockId];
+        } else {
+          state.annotations[blockId] = { status, comment: comment !== undefined ? comment : (state.annotations[blockId]?.comment || "") };
+        }
+        autoUpdateDecision();
+        saveDraft();
+        refreshBlockAnnotationUI(blockId);
+        updateActionBar();
+      }
+
+      function openReviseOnBlock(blockId) {
+        if (isReadOnly()) return;
+        const curr = state.annotations[blockId];
+        if (!curr || curr.status === "approve") {
+          setBlockAnnotation(blockId, "revise", curr?.comment || "");
+        }
+        const drawer = document.querySelector(`[data-ann-drawer="${CSS.escape(blockId)}"]`);
+        if (drawer) {
+          drawer.hidden = false;
+          const ta = drawer.querySelector("textarea");
+          if (ta) ta.focus();
+        }
+      }
+
+      function renderAnnotationBar(blockId) {
+        const ann = state.annotations[blockId] || null;
+        const statuses = [
+          { key: "approve", label: "Approve" },
+          { key: "revise", label: "Revise" },
+          { key: "reject", label: "Reject" },
+          { key: "question", label: "Question" },
+        ];
+
+        const buttons = statuses.map((s) => {
+          const active = ann && ann.status === s.key;
+          return el("button", {
+            type: "button",
+            className: `btn btn-sm ${active ? `pill-${s.key}` : ""}`,
+            disabled: isReadOnly(),
+            dataset: { annBtn: blockId, annStatus: s.key },
+            text: s.label,
+            onClick: () => {
+              const cur = state.annotations[blockId];
+              if (cur && cur.status === s.key && !cur.comment) {
+                setBlockAnnotation(blockId, null);
+              } else {
+                setBlockAnnotation(blockId, s.key, cur ? cur.comment : "");
+                if (s.key !== "approve") {
+                  const dr = document.querySelector(`[data-ann-drawer="${CSS.escape(blockId)}"]`);
+                  if (dr) {
+                    dr.hidden = false;
+                    const ta = dr.querySelector("textarea");
+                    if (ta) ta.focus();
+                  }
+                }
+              }
+            },
+          });
+        });
+
+        const clearBtn = el("button", {
+          type: "button",
+          className: "btn btn-sm",
+          text: "Clear",
+          hidden: !ann || isReadOnly(),
+          dataset: { annClear: blockId },
+          onClick: () => setBlockAnnotation(blockId, null),
+        });
+
+        const commentInput = el("textarea", {
+          rows: "2",
+          placeholder: `Add feedback note for ${blockId}...`,
+          disabled: isReadOnly(),
+          onInput: (ev) => {
+            const val = ev.target.value;
+            const cur = state.annotations[blockId];
+            const st = cur ? cur.status : "revise";
+            state.annotations[blockId] = { status: st, comment: val };
+            autoUpdateDecision();
+            saveDraft();
+            refreshBlockAnnotationUI(blockId, true);
+            updateActionBar();
+          },
+        });
+        commentInput.value = ann ? ann.comment : "";
+
+        const drawer = el("div", {
+          className: "ann-drawer",
+          dataset: { annDrawer: blockId },
+          hidden: !(ann && (ann.comment || ann.status !== "approve")),
+        }, commentInput);
+
+        const statusBadge = el("span", {
+          className: ann ? `pill pill-${ann.status}` : "pill pill-mono",
+          dataset: { annBadge: blockId },
+          text: ann ? `${ann.status.toUpperCase()}` : blockId,
+        });
+
+        return el("div", { className: "ann-bar" },
+          statusBadge,
+          el("div", { className: "ann-actions" }, ...buttons, clearBtn),
+          drawer,
+        );
+      }
+
+      function refreshBlockAnnotationUI(blockId, skipTextarea) {
+        const ann = state.annotations[blockId] || null;
+        const badge = document.querySelector(`[data-ann-badge="${CSS.escape(blockId)}"]`);
+        if (badge) {
+          badge.className = ann ? `pill pill-${ann.status}` : "pill pill-mono";
+          badge.textContent = ann ? ann.status.toUpperCase() : blockId;
+        }
+        document.querySelectorAll(`[data-ann-btn="${CSS.escape(blockId)}"]`).forEach((btn) => {
+          const st = btn.dataset.annStatus;
+          btn.className = `btn btn-sm ${ann && ann.status === st ? `pill-${st}` : ""}`;
+        });
+        const clearBtn = document.querySelector(`[data-ann-clear="${CSS.escape(blockId)}"]`);
+        if (clearBtn) clearBtn.hidden = !ann || isReadOnly();
+        const drawer = document.querySelector(`[data-ann-drawer="${CSS.escape(blockId)}"]`);
+        if (drawer && !skipTextarea) {
+          drawer.hidden = !(ann && (ann.comment || ann.status !== "approve"));
+          const ta = drawer.querySelector("textarea");
+          if (ta) ta.value = ann ? ann.comment : "";
+        }
+      }
+
+      function autoUpdateDecision() {
+        if (state.decisionManual) return;
+        const anns = Object.values(state.annotations);
+        if (anns.some((a) => a.status === "reject")) state.decision = "reject";
+        else if (anns.some((a) => a.status === "revise" || a.status === "question")) state.decision = "revise";
+        else state.decision = "approve";
+      }
+
+      function updateActionBar() {
+        const bar = document.getElementById("action-bar");
+        bar.hidden = false;
+
+        document.querySelectorAll("#decision-group button").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.decision === state.decision);
+          btn.disabled = isReadOnly();
+        });
+
+        const counts = { approve: 0, revise: 0, reject: 0, question: 0 };
+        for (const a of Object.values(state.annotations)) {
+          if (counts[a.status] !== undefined) counts[a.status]++;
+        }
+        const countsEl = document.getElementById("annotation-counts");
+        countsEl.replaceChildren(
+          el("span", { className: "pill pill-approve", text: `${counts.approve} approve` }),
+          el("span", { className: "pill pill-revise", text: `${counts.revise} revise` }),
+          el("span", { className: "pill pill-reject", text: `${counts.reject} reject` }),
+          el("span", { className: "pill pill-question", text: `${counts.question} question` }),
+        );
+
+        const gc = document.getElementById("global-comment");
+        if (gc.value !== state.global_comment) gc.value = state.global_comment;
+        gc.disabled = isReadOnly();
+
+        const submitBtn = document.getElementById("btn-submit");
+        submitBtn.disabled = isReadOnly();
+        submitBtn.textContent = state.submitted ? "Submitted" : state.mode === "view" ? "Read-Only" : "Submit Review";
+      }
+
+      function applyBlockDiffAttributes(card, blockId) {
+        card.dataset.blockId = blockId;
+        const info = state.diffMap.get(blockId);
+        const priorAnn = state.priorAnnByBlock.get(blockId);
+        const hasUnresolved = Boolean(
+          (priorAnn && priorAnn.status !== "approve") || state.resByBlock.has(blockId)
+        );
+        const kind = info ? info.kind : "unchanged";
+        card.dataset.diffKind = kind;
+        card.dataset.hasPrior = hasUnresolved ? "true" : "false";
+        if (state.changedOnly && kind === "unchanged" && !hasUnresolved) {
+          card.classList.add("is-dimmed");
+        }
+      }
+
+      function renderPriorStageBanner() {
+        const { payload, prev_payload, prev_feedback } = state.bundle;
+        if (!prev_payload || prev_payload.stage === payload.stage || !prev_feedback) return null;
+
+        const items = [];
+        if (prev_feedback.selections && Object.keys(prev_feedback.selections).length > 0) {
+          const optTitles = new Map();
+          for (const g of (prev_payload.body && prev_payload.body.decision_groups) || []) {
+            for (const o of g.options || []) optTitles.set(o.id, o.title);
+          }
+          for (const [gid, oids] of Object.entries(prev_feedback.selections)) {
+            const labels = oids.map((id) => optTitles.get(id) || id).join(", ");
+            items.push(el("li", { text: `${gid}: ${labels}` }));
+          }
+        }
+        if (prev_feedback.question_answers) {
+          for (const [qid, ans] of Object.entries(prev_feedback.question_answers)) {
+            if (ans) items.push(el("li", { text: `${qid}: ${ans}` }));
+          }
+        }
+        if (prev_feedback.global_comment) {
+          items.push(el("li", { text: `Note: ${prev_feedback.global_comment}` }));
+        }
+        if (items.length === 0) return null;
+
+        return el("details", { className: "card", open: true },
+          el("summary", {
+            style: "cursor:pointer;font-weight:700;",
+            text: `Prior Stage Decisions (r${prev_payload.round} ${prev_payload.stage} — ${prev_feedback.decision})`,
+          }),
+          el("ul", { className: "compact", style: "margin-top:8px;" }, ...items),
+        );
+      }
+
+      function renderOrphanResolutions() {
+        const { payload } = state.bundle;
+        const currIds = new Set(extractBlocksMap(payload).keys());
+        const orphans = (payload.resolutions || []).filter((r) => !currIds.has(r.prior_block_id));
+        if (orphans.length === 0) return null;
+
+        return el("div", { className: "card" },
+          el("div", { className: "box-label", text: "Agent Resolutions from Prior Round" }),
+          ...orphans.map((r) =>
+            el("div", { style: "margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;" },
+              el("span", { className: "pill pill-mono", text: r.prior_block_id }),
+              el("span", { className: "pill pill-purple", text: r.action }),
+              el("span", { text: r.note }),
+            )
+          ),
+        );
+      }
+
+      function renderRemovedDrawer() {
+        if (state.removedBlocks.length === 0) return null;
+        return el("details", { className: "card" },
+          el("summary", {
+            style: "cursor:pointer;font-weight:700;color:var(--red);",
+            text: `Removed since r${state.bundle.prev_payload.round} (${state.removedBlocks.length})`,
+          }),
+          ...state.removedBlocks.map((b) =>
+            el("div", { className: "box-subtle", style: "margin-top:8px;" },
+              el("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:4px;" },
+                el("span", { className: "pill pill-removed", text: "- REMOVED" }),
+                el("span", { className: "pill pill-mono", text: b.id }),
+                el("strong", { text: b.label }),
+              ),
+              el("pre", { style: "margin:4px 0 0 0;overflow-x:auto;font-size:0.78rem;", text: JSON.stringify(b.obj, null, 2) }),
+            )
+          ),
+        );
+      }
+
+      // Stage 1: Brainstorm Renderer
+      function renderBrainstorm(body) {
+        const container = el("div");
+        container.appendChild(
+          el("div", { className: "card" },
+            el("div", { className: "box-label", text: "Problem Statement" }),
+            el("p", { style: "margin:4px 0 12px 0;", text: body.problem_statement }),
+            body.constraints && body.constraints.length > 0
+              ? el("div", null,
+                  el("div", { className: "box-label", text: "Constraints" }),
+                  el("div", { className: "file-list" },
+                    ...body.constraints.map((c) => el("span", { className: "pill", text: c }))
+                  ),
+                )
+              : null,
+          )
+        );
+
+        for (const group of body.decision_groups || []) {
+          const groupCard = el("section", { className: "card" });
+          applyBlockDiffAttributes(groupCard, group.id);
+          groupCard.appendChild(
+            el("div", { className: "card-head" },
+              el("div", { className: "card-title-row" },
+                el("h2", { className: "card-title", text: group.title }),
+                el("span", { className: "pill", text: group.selection_mode === "single" ? "Pick 1" : "Pick any" }),
+                diffBadge(group.id),
+              ),
+            )
+          );
+          const gDiff = renderFieldDiffDrawer(group.id);
+          if (gDiff) groupCard.appendChild(gDiff);
+          const gRes = renderResolutionCallout(group.id);
+          if (gRes) groupCard.appendChild(gRes);
+
+          const optGrid = el("div", { className: "option-grid" });
+          for (const opt of group.options || []) {
+            const selected = (state.selections[group.id] || []).includes(opt.id);
+            const optCard = el("div", { className: `card ${selected ? "is-selected" : ""}`, style: "margin-bottom:0;" });
+            applyBlockDiffAttributes(optCard, opt.id);
+
+            const selectBtn = el("button", {
+              type: "button",
+              className: `btn btn-sm ${selected ? "btn-active" : ""}`,
+              disabled: isReadOnly(),
+              text: selected ? "Selected" : "Select",
+              onClick: () => toggleOption(group, opt.id),
+            });
+
+            const badges = [];
+            if (opt.recommended) badges.push(el("span", { className: "pill pill-added", text: "Recommended" }));
+            if (opt.effort) badges.push(el("span", { className: "pill", text: `Effort: ${opt.effort}` }));
+            const db = diffBadge(opt.id);
+            if (db) badges.push(db);
+
+            optCard.appendChild(
+              el("div", { className: "card-head" },
+                el("div", { className: "card-title-row" },
+                  el("h3", { className: "card-title", text: opt.title }),
+                  ...badges,
+                ),
+                selectBtn,
+              )
+            );
+            optCard.appendChild(el("p", { style: "margin:0 0 10px 0;color:var(--text-muted);", text: opt.summary }));
+
+            const oDiff = renderFieldDiffDrawer(opt.id);
+            if (oDiff) optCard.appendChild(oDiff);
+            const oRes = renderResolutionCallout(opt.id);
+            if (oRes) optCard.appendChild(oRes);
+
+            optCard.appendChild(
+              el("div", { className: "grid-2" },
+                el("div", { className: "box-subtle" },
+                  el("div", { className: "box-label", text: "Pros" }),
+                  el("ul", { className: "compact" }, ...(opt.pros || []).map((p) => el("li", { text: p }))),
+                ),
+                el("div", { className: "box-subtle" },
+                  el("div", { className: "box-label", text: "Cons" }),
+                  el("ul", { className: "compact" }, ...(opt.cons || []).map((c) => el("li", { text: c }))),
+                ),
+              )
+            );
+
+            if (opt.tradeoffs && Object.keys(opt.tradeoffs).length > 0) {
+              const tbl = el("table", { className: "tradeoffs" },
+                el("tbody", null,
+                  ...Object.entries(opt.tradeoffs).map(([k, v]) =>
+                    el("tr", null, el("th", { text: k }), el("td", { text: v }))
+                  )
+                )
+              );
+              optCard.appendChild(tbl);
+            }
+
+            optCard.appendChild(renderAnnotationBar(opt.id));
+            optGrid.appendChild(optCard);
+          }
+
+          groupCard.appendChild(optGrid);
+          groupCard.appendChild(renderAnnotationBar(group.id));
+          container.appendChild(groupCard);
+        }
+
+        if (body.open_questions && body.open_questions.length > 0) {
+          container.appendChild(el("h2", { className: "section-title", text: "Open Questions" }));
+          for (const q of body.open_questions) {
+            const qCard = el("div", { className: "card" });
+            applyBlockDiffAttributes(qCard, q.id);
+            qCard.appendChild(
+              el("div", { className: "card-head" },
+                el("div", { className: "card-title-row" },
+                  el("h3", { className: "card-title", text: q.prompt }),
+                  diffBadge(q.id),
+                ),
+                q.default_answer ? el("span", { className: "pill", text: `Default: ${q.default_answer}` }) : null,
+              )
+            );
+            const qDiff = renderFieldDiffDrawer(q.id);
+            if (qDiff) qCard.appendChild(qDiff);
+            const qRes = renderResolutionCallout(q.id);
+            if (qRes) qCard.appendChild(qRes);
+
+            const inp = el("input", {
+              type: "text",
+              placeholder: q.default_answer ? `Default: ${q.default_answer}` : "Type your answer...",
+              disabled: isReadOnly(),
+              onInput: (ev) => {
+                state.question_answers[q.id] = ev.target.value;
+                saveDraft();
+              },
+            });
+            inp.value = state.question_answers[q.id] ?? "";
+            qCard.appendChild(inp);
+            qCard.appendChild(renderAnnotationBar(q.id));
+            container.appendChild(qCard);
+          }
+        }
+        return container;
+      }
+
+      function toggleOption(group, optId) {
+        if (isReadOnly()) return;
+        const curr = state.selections[group.id] || [];
+        if (group.selection_mode === "single") {
+          state.selections[group.id] = curr.includes(optId) ? [] : [optId];
+        } else {
+          state.selections[group.id] = curr.includes(optId)
+            ? curr.filter((x) => x !== optId)
+            : [...curr, optId];
+        }
+        saveDraft();
+        renderApp();
+      }
+
+      // Stage 2: Architecture Renderer
+      function renderArchitecture(body) {
+        const container = el("div");
+
+        if (body.diagrams && body.diagrams.length > 0) {
+          container.appendChild(el("h2", { className: "section-title", text: "Architecture Diagrams" }));
+          for (const d of body.diagrams) {
+            const dCard = el("div", { className: "card" });
+            applyBlockDiffAttributes(dCard, d.id);
+            const statusPill = el("span", { className: "pill", dataset: { mermaidStatus: d.id }, text: "Text fallback ready" });
+            dCard.appendChild(
+              el("div", { className: "card-head" },
+                el("div", { className: "card-title-row" },
+                  el("h3", { className: "card-title", text: d.title }),
+                  el("span", { className: "pill pill-mono", text: d.format }),
+                  diffBadge(d.id),
+                ),
+                statusPill,
+              )
+            );
+            const dDiff = renderFieldDiffDrawer(d.id);
+            if (dDiff) dCard.appendChild(dDiff);
+            const dRes = renderResolutionCallout(d.id);
+            if (dRes) dCard.appendChild(dRes);
+
+            const renderTarget = el("div", { className: "mermaid-render", dataset: { mermaidTarget: d.id } });
+            const copyBtn = el("button", {
+              type: "button",
+              className: "btn btn-sm",
+              text: "Copy Mermaid",
+              onClick: () => copyText(d.source, copyBtn),
+            });
+
+            const fallbackBox = el("div", { className: "mermaid-box" },
+              renderTarget,
+              el("div", { className: "box-label", text: "Summary" }),
+              el("div", { style: "margin-bottom:8px;", text: d.fallback_summary }),
+              el("details", null,
+                el("summary", { style: "cursor:pointer;font-size:0.84rem;color:var(--text-subtle);", text: "Raw Mermaid Source" }),
+                el("div", { style: "margin-top:8px;display:flex;justify-content:flex-end;" }, copyBtn),
+                el("pre", { style: "margin:6px 0 0 0;overflow-x:auto;", text: d.source }),
+              ),
+            );
+            dCard.appendChild(fallbackBox);
+            dCard.appendChild(renderAnnotationBar(d.id));
+            container.appendChild(dCard);
+          }
+        }
+
+        container.appendChild(el("h2", { className: "section-title", text: "Components (Baseline vs. Delta)" }));
+        for (const comp of body.components || []) {
+          const cCard = el("div", { className: "card" });
+          applyBlockDiffAttributes(cCard, comp.id);
+          cCard.appendChild(
+            el("div", { className: "card-head" },
+              el("div", { className: "card-title-row" },
+                el("h3", { className: "card-title", text: comp.name }),
+                el("span", { className: `pill pill-${comp.change_type}`, text: comp.change_type }),
+                diffBadge(comp.id),
+              ),
+            )
+          );
+          const cDiff = renderFieldDiffDrawer(comp.id);
+          if (cDiff) cCard.appendChild(cDiff);
+          const cRes = renderResolutionCallout(comp.id);
+          if (cRes) cCard.appendChild(cRes);
+
+          cCard.appendChild(
+            el("div", { className: "grid-2" },
+              el("div", { className: "box-subtle" },
+                el("div", { className: "box-label", text: "Baseline" }),
+                el("div", { text: comp.baseline || "(none)" }),
+              ),
+              el("div", { className: "box-subtle" },
+                el("div", { className: "box-label", text: "Proposed Delta" }),
+                el("div", { text: comp.delta || "(none)" }),
+              ),
+            )
+          );
+
+          if (comp.files && comp.files.length > 0) {
+            cCard.appendChild(
+              el("div", { className: "file-list" },
+                ...comp.files.map((f) => {
+                  const sym = f.change === "added" ? "+" : f.change === "removed" ? "-" : f.change === "modified" ? "~" : "=";
+                  return el("span", { className: `pill pill-mono pill-${f.change}`, text: `${sym} ${f.path}` });
+                })
+              )
+            );
+          }
+
+          if (comp.risks && comp.risks.length > 0) {
+            cCard.appendChild(
+              el("div", { className: "box-subtle", style: "margin-top:10px;border-color:var(--amber-border);" },
+                el("div", { className: "box-label", style: "color:var(--amber);", text: "Risks" }),
+                el("ul", { className: "compact" }, ...comp.risks.map((r) => el("li", { text: r }))),
+              )
+            );
+          }
+
+          cCard.appendChild(renderAnnotationBar(comp.id));
+          container.appendChild(cCard);
+        }
+
+        if (body.invariants && body.invariants.length > 0) {
+          container.appendChild(el("h2", { className: "section-title", text: "Invariants" }));
+          for (const inv of body.invariants) {
+            const iCard = el("div", { className: "card" });
+            applyBlockDiffAttributes(iCard, inv.id);
+            iCard.appendChild(
+              el("div", { className: "card-head" },
+                el("div", { className: "card-title-row" },
+                  el("span", { className: "pill pill-mono", text: inv.id }),
+                  diffBadge(inv.id),
+                ),
+              )
+            );
+            iCard.appendChild(el("div", { text: inv.description }));
+            const iDiff = renderFieldDiffDrawer(inv.id);
+            if (iDiff) iCard.appendChild(iDiff);
+            const iRes = renderResolutionCallout(inv.id);
+            if (iRes) iCard.appendChild(iRes);
+            iCard.appendChild(renderAnnotationBar(inv.id));
+            container.appendChild(iCard);
+          }
+        }
+
+        return container;
+      }
+
+      // Stage 3: Plan Renderer
+      function renderPlan(body) {
+        const container = el("div");
+
+        for (const wave of body.waves || []) {
+          const wCard = el("section", { className: "card" });
+          applyBlockDiffAttributes(wCard, wave.id);
+          wCard.appendChild(
+            el("div", { className: "card-head" },
+              el("div", { className: "card-title-row" },
+                el("h2", { className: "card-title", text: wave.title }),
+                el("span", { className: `pill ${wave.parallel ? "pill-added" : ""}`, text: wave.parallel ? "Parallel" : "Sequential" }),
+                diffBadge(wave.id),
+              ),
+            )
+          );
+          const wDiff = renderFieldDiffDrawer(wave.id);
+          if (wDiff) wCard.appendChild(wDiff);
+          const wRes = renderResolutionCallout(wave.id);
+          if (wRes) wCard.appendChild(wRes);
+
+          for (const task of wave.tasks || []) {
+            const tCard = el("div", { className: "card", style: "background:var(--bg);" });
+            applyBlockDiffAttributes(tCard, task.id);
+            tCard.appendChild(
+              el("div", { className: "card-head" },
+                el("div", { className: "card-title-row" },
+                  el("span", { className: "pill pill-mono", text: task.id }),
+                  el("h3", { className: "card-title", text: task.title }),
+                  el("span", { className: "pill", text: `Est: ${task.estimate}` }),
+                  diffBadge(task.id),
+                ),
+              )
+            );
+            const tDiff = renderFieldDiffDrawer(task.id);
+            if (tDiff) tCard.appendChild(tDiff);
+            const tRes = renderResolutionCallout(task.id);
+            if (tRes) tCard.appendChild(tRes);
+
+            if (task.details) {
+              tCard.appendChild(el("p", { style: "margin:0 0 8px 0;color:var(--text-muted);", text: task.details }));
+            }
+
+            if (task.depends_on && task.depends_on.length > 0) {
+              tCard.appendChild(
+                el("div", { className: "file-list", style: "align-items:center;" },
+                  el("span", { className: "box-label", style: "margin:0;", text: "Depends on:" }),
+                  ...task.depends_on.map((dep) =>
+                    el("button", {
+                      type: "button",
+                      className: "dep-btn",
+                      text: dep,
+                      onClick: () => jumpToBlock(dep),
+                    })
+                  ),
+                )
+              );
+            }
+
+            if (task.files && task.files.length > 0) {
+              tCard.appendChild(
+                el("div", { className: "file-list" },
+                  ...task.files.map((f) => el("span", { className: "pill pill-mono", text: f }))
+                )
+              );
+            }
+
+            const copyGateBtn = el("button", {
+              type: "button",
+              className: "btn btn-sm",
+              text: "Copy",
+              onClick: () => copyText(task.verification_gate, copyGateBtn),
+            });
+            tCard.appendChild(
+              el("div", { className: "gate-box" },
+                el("div", null,
+                  el("div", { className: "box-label", text: "Verification Gate" }),
+                  el("code", { text: task.verification_gate }),
+                ),
+                copyGateBtn,
+              )
+            );
+
+            tCard.appendChild(renderAnnotationBar(task.id));
+            wCard.appendChild(tCard);
+          }
+
+          wCard.appendChild(renderAnnotationBar(wave.id));
+          container.appendChild(wCard);
+        }
+
+        if (body.global_gates && body.global_gates.length > 0) {
+          container.appendChild(el("h2", { className: "section-title", text: "Global Verification Gates" }));
+          for (const g of body.global_gates) {
+            const gCard = el("div", { className: "card" });
+            applyBlockDiffAttributes(gCard, g.id);
+            const copyBtn = el("button", {
+              type: "button",
+              className: "btn btn-sm",
+              text: "Copy",
+              onClick: () => copyText(g.command, copyBtn),
+            });
+            gCard.appendChild(
+              el("div", { className: "gate-box", style: "margin-top:0;" },
+                el("div", null,
+                  el("span", { className: "pill pill-mono", style: "margin-right:8px;", text: g.id }),
+                  el("code", { text: g.command }),
+                ),
+                copyBtn,
+              )
+            );
+            gCard.appendChild(renderAnnotationBar(g.id));
+            container.appendChild(gCard);
+          }
+        }
+
+        return container;
+      }
+
+      function jumpToBlock(blockId) {
+        const target = document.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`);
+        if (!target) return;
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.remove("flash-target");
+        void target.offsetWidth;
+        target.classList.add("flash-target");
+      }
+
+      async function copyText(text, btn) {
+        try {
+          await navigator.clipboard.writeText(text);
+          const orig = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+        } catch (_) {}
+      }
+
+      // Progressive Mermaid CDN loader with strict timeout & offline fallback.
+      let mermaidLoadPromise = null;
+      function loadMermaidWithTimeout() {
+        if (window.mermaid) return Promise.resolve(window.mermaid);
+        if (mermaidLoadPromise) return mermaidLoadPromise;
+
+        const scriptPromise = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = MERMAID_URL;
+          script.crossOrigin = "anonymous";
+          script.async = true;
+          script.onload = () => (window.mermaid ? resolve(window.mermaid) : reject(new Error("mermaid unavailable")));
+          script.onerror = () => reject(new Error("mermaid CDN offline"));
+          document.head.appendChild(script);
+        });
+
+        const timeoutPromise = new Promise((_, reject) => {
+          setTimeout(() => reject(new Error("mermaid CDN timeout")), MERMAID_TIMEOUT_MS);
+        });
+
+        mermaidLoadPromise = Promise.race([scriptPromise, timeoutPromise]);
+        return mermaidLoadPromise;
+      }
+
+      async function upgradeMermaidDiagrams(diagrams) {
+        if (!diagrams || diagrams.length === 0) return;
+        let mermaidLib;
+        try {
+          mermaidLib = await loadMermaidWithTimeout();
+        } catch (_) {
+          for (const d of diagrams) {
+            const st = document.querySelector(`[data-mermaid-status="${CSS.escape(d.id)}"]`);
+            if (st) st.textContent = "Offline fallback";
+          }
+          return;
+        }
+
+        const isDark = document.documentElement.dataset.theme === "dark";
+        mermaidLib.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: isDark ? "dark" : "default",
+        });
+
+        for (const d of diagrams) {
+          const target = document.querySelector(`[data-mermaid-target="${CSS.escape(d.id)}"]`);
+          const st = document.querySelector(`[data-mermaid-status="${CSS.escape(d.id)}"]`);
+          if (!target) continue;
+          try {
+            const renderId = `mmd_${d.id.replace(/[^a-z0-9]/gi, "_")}_${Date.now()}`;
+            const { svg } = await mermaidLib.render(renderId, d.source);
+            const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
+            const svgNode = parsed.documentElement;
+            if (svgNode && svgNode.tagName.toLowerCase() === "svg") {
+              target.replaceChildren(document.importNode(svgNode, true));
+              target.style.display = "block";
+              if (st) {
+                st.className = "pill pill-added";
+                st.textContent = "Rendered";
+              }
+            }
+          } catch (_) {
+            if (st) {
+              st.className = "pill pill-modified";
+              st.textContent = "Diagram fallback";
+            }
+          }
+        }
+      }
+
+      function renderApp() {
+        const app = document.getElementById("app");
+        const { payload, existing_feedback, session_meta } = state.bundle;
+
+        // Topbar pills
+        const metaEl = document.getElementById("topbar-meta");
+        const metaNodes = [
+          el("span", { className: "brand", text: "vizreview" }),
+          el("span", { className: "pill pill-stage", text: payload.stage }),
+          el("span", { className: "pill pill-mono", text: `r${payload.round}` }),
+          el("span", { className: "pill pill-mono", text: payload.review_id }),
+        ];
+        const gc = payload.git_context || session_meta;
+        if (gc && gc.branch) {
+          metaNodes.push(el("span", { className: "pill pill-mono", text: `${gc.branch}${gc.base_sha ? " @ " + gc.base_sha.slice(0, 7) : ""}` }));
+        }
+        metaEl.replaceChildren(...metaNodes);
+
+        const diffBtn = document.getElementById("btn-diff-filter");
+        const hasSameStageDiff = Boolean(state.bundle.prev_payload && state.bundle.prev_payload.stage === payload.stage);
+        diffBtn.hidden = !hasSameStageDiff;
+        diffBtn.classList.toggle("btn-active", state.changedOnly);
+
+        const frag = document.createDocumentFragment();
+
+        // Status banners
+        if (state.submitted) {
+          frag.appendChild(
+            el("div", { className: "banner banner-success", id: "submitted-banner" },
+              el("span", { text: "Review submitted — feedback saved. Safe to close this tab." }),
+              el("span", { className: "pill pill-added", text: state.decision.toUpperCase() }),
+            )
+          );
+        } else if (state.mode === "view") {
+          const dec = existing_feedback ? `${existing_feedback.decision.toUpperCase()} (${existing_feedback.submitted_at})` : "No feedback recorded yet";
+          frag.appendChild(
+            el("div", { className: "banner banner-info" },
+              el("span", { text: "Read-Only Historical View" }),
+              el("span", { className: "pill", text: dec }),
+            )
+          );
+        }
+
+        frag.appendChild(el("div", { id: "submit-error-slot" }));
+
+        frag.appendChild(
+          el("div", { className: "header-card" },
+            el("h1", { text: payload.title }),
+            el("p", { text: payload.summary }),
+          )
+        );
+
+        const priorStage = renderPriorStageBanner();
+        if (priorStage) frag.appendChild(priorStage);
+
+        const orphans = renderOrphanResolutions();
+        if (orphans) frag.appendChild(orphans);
+
+        if (payload.stage === "brainstorm") frag.appendChild(renderBrainstorm(payload.body));
+        else if (payload.stage === "architecture") frag.appendChild(renderArchitecture(payload.body));
+        else if (payload.stage === "plan") frag.appendChild(renderPlan(payload.body));
+
+        const removed = renderRemovedDrawer();
+        if (removed) frag.appendChild(removed);
+
+        app.replaceChildren(frag);
+        document.title = `vizreview · r${payload.round} ${payload.title}`;
+        updateActionBar();
+
+        if (payload.stage === "architecture" && payload.body.diagrams) {
+          upgradeMermaidDiagrams(payload.body.diagrams);
+        }
+      }
+
+      function buildFeedbackPayload() {
+        const p = state.bundle.payload;
+        const annotations = Object.entries(state.annotations).map(([block_id, a]) => ({
+          block_id,
+          status: a.status,
+          comment: a.comment || "",
+        }));
+        const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+        return {
+          schema_version: "1.0",
+          review_id: p.review_id,
+          round: p.round,
+          decision: state.decision,
+          submitted_at: nowIso,
+          selections: state.selections,
+          question_answers: state.question_answers,
+          annotations,
+          global_comment: state.global_comment || "",
+        };
+      }
+
+      async function handleSubmit() {
+        if (isReadOnly()) return;
+        const btn = document.getElementById("btn-submit");
+        const errSlot = document.getElementById("submit-error-slot");
+        if (errSlot) errSlot.replaceChildren();
+
+        btn.disabled = true;
+        btn.textContent = "Submitting...";
+        try {
+          const feedback = buildFeedbackPayload();
+          await ReviewBridge.submit(feedback);
+          state.submitted = true;
+          clearDraft();
+          if (state.heartbeatTimer) {
+            clearInterval(state.heartbeatTimer);
+            state.heartbeatTimer = null;
+          }
+          renderApp();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Submit Review";
+          if (errSlot) {
+            const detail = err.data && Array.isArray(err.data.errors)
+              ? err.data.errors.map((e) => `${e.path}: ${e.message}`).join("; ")
+              : err.message;
+            errSlot.replaceChildren(
+              el("div", { className: "banner banner-error", text: `Submit failed: ${detail}` })
+            );
+          }
+        }
+      }
+
+      function getBlocks() {
+        return Array.from(document.querySelectorAll("[data-block-id]"));
+      }
+
+      function focusBlock(index) {
+        const blocks = getBlocks();
+        if (blocks.length === 0) return;
+        const clamped = ((index % blocks.length) + blocks.length) % blocks.length;
+        blocks.forEach((b) => b.classList.remove("is-focused"));
+        state.focusedIndex = clamped;
+        const target = blocks[clamped];
+        target.classList.add("is-focused");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+
+      function wireGlobalControls() {
+        document.getElementById("decision-group").addEventListener("click", (ev) => {
+          const btn = ev.target.closest("button[data-decision]");
+          if (!btn || isReadOnly()) return;
+          state.decision = btn.dataset.decision;
+          state.decisionManual = true;
+          saveDraft();
+          updateActionBar();
+        });
+
+        document.getElementById("global-comment").addEventListener("input", (ev) => {
+          state.global_comment = ev.target.value;
+          saveDraft();
+        });
+
+        document.getElementById("btn-submit").addEventListener("click", handleSubmit);
+
+        document.getElementById("btn-diff-filter").addEventListener("click", () => {
+          state.changedOnly = !state.changedOnly;
+          renderApp();
+        });
+
+        const dlg = document.getElementById("shortcuts-dialog");
+        document.getElementById("btn-shortcuts").addEventListener("click", () => {
+          if (dlg.open) dlg.close(); else dlg.showModal();
+        });
+        document.getElementById("btn-close-shortcuts").addEventListener("click", () => dlg.close());
+
+        document.addEventListener("keydown", (ev) => {
+          if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") {
+            ev.preventDefault();
+            handleSubmit();
+            return;
+          }
+          const tag = (ev.target && ev.target.tagName || "").toLowerCase();
+          if (tag === "input" || tag === "textarea" || tag === "select" || ev.metaKey || ev.ctrlKey || ev.altKey) {
+            return;
+          }
+          if (ev.key === "j") {
+            ev.preventDefault();
+            focusBlock(state.focusedIndex + 1);
+          } else if (ev.key === "k") {
+            ev.preventDefault();
+            focusBlock(state.focusedIndex <= 0 ? getBlocks().length - 1 : state.focusedIndex - 1);
+          } else if (ev.key === "a") {
+            const blocks = getBlocks();
+            const focused = blocks[state.focusedIndex];
+            if (focused) {
+              ev.preventDefault();
+              setBlockAnnotation(focused.dataset.blockId, "approve");
+            }
+          } else if (ev.key === "r") {
+            const blocks = getBlocks();
+            const focused = blocks[state.focusedIndex];
+            if (focused) {
+              ev.preventDefault();
+              openReviseOnBlock(focused.dataset.blockId);
+            }
+          } else if (ev.key === "d") {
+            const diffBtn = document.getElementById("btn-diff-filter");
+            if (!diffBtn.hidden) {
+              ev.preventDefault();
+              state.changedOnly = !state.changedOnly;
+              renderApp();
+            }
+          } else if (ev.key === "?") {
+            ev.preventDefault();
+            if (dlg.open) dlg.close(); else dlg.showModal();
+          }
+        });
+      }
+
+      async function bootstrap() {
+        initTheme();
+        wireGlobalControls();
+        try {
+          const bundle = await ReviewBridge.load();
+          state.bundle = bundle;
+          state.mode = bundle.mode || "live";
+
+          if (bundle.existing_feedback) {
+            const fb = bundle.existing_feedback;
+            state.decision = fb.decision || "approve";
+            state.decisionManual = true;
+            state.selections = fb.selections || {};
+            state.question_answers = fb.question_answers || {};
+            state.global_comment = fb.global_comment || "";
+            state.annotations = {};
+            for (const a of fb.annotations || []) {
+              state.annotations[a.block_id] = { status: a.status, comment: a.comment || "" };
+            }
+          } else {
+            loadDraft();
+          }
+
+          computeDiffs();
+          renderApp();
+
+          if (state.mode === "live") {
+            state.heartbeatTimer = setInterval(() => ReviewBridge.heartbeat(), HEARTBEAT_MS);
+          }
+        } catch (err) {
+          document.getElementById("app").replaceChildren(
+            el("div", { className: "banner banner-error", text: `Unable to load review: ${err.message}` })
+          );
+        }
+      }
+
+      bootstrap();
+    })();
   </script>
 </body>
 </html>
