@@ -62,7 +62,13 @@ def read_json_strict(path: Path) -> Any:
     return parse_strict_json(raw)
 
 
-def write_json_atomic(path: Path, data: Any, *, file_mode: int | None = None) -> None:
+def write_json_atomic(
+    path: Path,
+    data: Any,
+    *,
+    file_mode: int | None = None,
+    sync: bool = True,
+) -> None:
     """Atomically write deterministic UTF-8 JSON (indent=2, trailing newline, fsync + replace)."""
     try:
         serialized = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
@@ -78,13 +84,15 @@ def write_json_atomic(path: Path, data: Any, *, file_mode: int | None = None) ->
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(serialized)
                 fh.flush()
-                os.fsync(fh.fileno())
+                if sync:
+                    os.fsync(fh.fileno())
             os.chmod(tmp_path, file_mode)
         else:
             with open(tmp_path, "w", encoding="utf-8") as fh:
                 fh.write(serialized)
                 fh.flush()
-                os.fsync(fh.fileno())
+                if sync:
+                    os.fsync(fh.fileno())
         os.replace(tmp_path, path)
     except OSError as exc:
         try:
@@ -150,7 +158,7 @@ def runtime_log_path(payload_path: Path) -> Path:
 def write_runtime_dict(payload_path: Path, data: dict[str, Any]) -> Path:
     _ensure_private_runtime_dir()
     target = runtime_state_path(payload_path)
-    write_json_atomic(target, data, file_mode=0o600)
+    write_json_atomic(target, data, file_mode=0o600, sync=False)
     return target
 
 

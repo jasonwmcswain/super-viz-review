@@ -328,7 +328,7 @@ class ReviewServer:
 
         self.token = secrets.token_urlsafe(16)
         self.csp_nonce = secrets.token_urlsafe(16)
-        self._html_template = _load_ui_html()
+        self._html_template: str | None = None
 
         self._lock = threading.Lock()
         self._submit_lock = threading.Lock()
@@ -384,7 +384,11 @@ class ReviewServer:
         }
 
     def rendered_index(self) -> tuple[str, str]:
-        html = self._html_template.replace("__CSP_NONCE__", self.csp_nonce)
+        with self._lock:
+            if self._html_template is None:
+                self._html_template = _load_ui_html()
+            template = self._html_template
+        html = template.replace("__CSP_NONCE__", self.csp_nonce)
         csp = (
             "default-src 'none'; "
             f"script-src 'nonce-{self.csp_nonce}' {MERMAID_SCRIPT_URL}; "
